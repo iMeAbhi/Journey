@@ -96,11 +96,7 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     val treatment = when {
         style == "Glass" && !highContrast -> {
             val dark = colors.surface.luminance() < .5f
-            val top = colors.surface.copy(alpha = if (dark) .94f else .89f)
-            val bottom = colors.surface.copy(alpha = if (dark) .82f else .74f)
-            Modifier.shadow(6.dp, shape).clip(shape)
-                .background(Brush.verticalGradient(listOf(top, bottom)))
-
+            Modifier.background(colors.surface.copy(alpha = if (dark) .87f else .81f), shape)
         }
         style == "Material You" -> Modifier.background(colors.secondaryContainer, shape)
         else -> Modifier.background(colors.surface, shape)
