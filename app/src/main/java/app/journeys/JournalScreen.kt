@@ -122,7 +122,8 @@ internal fun LazyListScope.journalScreen(
             val entry = group.first()
             Panel(Modifier.fillMaxWidth()) {
                 Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Row(Modifier.fillMaxWidth().quietClick { entry.point?.let(openPoint) ?: openTrip(entry.trip) },
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f))
+                            .quietClick { entry.point?.let(openPoint) ?: openTrip(entry.trip) }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.width(112.dp).height(75.dp).clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
@@ -160,15 +161,35 @@ internal fun LazyListScope.journalScreen(
                 }
             }
         }
-    } else items(filtered, key = { it.key }) { entry ->
-        Row(Modifier.fillMaxWidth().quietClick { entry.point?.let(openPoint) ?: openTrip(entry.trip) },
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.padding(top = 8.dp).size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(entry.title, fontFamily = FontFamily.Serif, fontSize = 20.sp, maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Small(pretty(entry.date, "d MMM yyyy"))
-                entry.photo?.let { Picture(it, Modifier.fillMaxWidth().padding(top = 4.dp).height(166.dp).clip(RoundedCornerShape(14.dp))) }
+    } else {
+        items(filtered.groupBy { it.date }.entries.toList(), key = { "visit-day:${it.key}" }) { (date, entries) ->
+            Panel(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(pretty(date, "EEEE, d MMM yyyy"), style = MaterialTheme.typography.titleMedium)
+                    entries.forEach { entry ->
+
+                        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                            .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f))
+                            .quietClick { entry.point?.let(openPoint) ?: openTrip(entry.trip) }.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(78.dp, 54.dp).clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                                Picture(entry.photo ?: cityPhoto(entry.city), Modifier.fillMaxSize())
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.title, style = MaterialTheme.typography.titleSmall, maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                entry.point?.let { point ->
+                                    runCatching { java.time.OffsetDateTime.parse(point.time)
+                                        .format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")) }
+                                        .getOrNull()?.let { Small(it) }
+                                }
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null)
+                        }
+                    }
+                }
             }
         }
     }
