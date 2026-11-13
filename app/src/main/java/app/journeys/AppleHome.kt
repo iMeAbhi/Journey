@@ -106,9 +106,9 @@ internal data class HomeTile(
 internal fun AppleHomeShortcuts(tiles: List<HomeTile>) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { tile ->
-                    Panel(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).quietClick(onClick = tile.action)) {
+                    Panel(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).quietClick(onClick = tile.action)) {
                         Column(Modifier.fillMaxWidth().heightIn(min = 110.dp).padding(15.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (tile.progress == null) Icon(tile.icon, null, tint = MaterialTheme.colorScheme.primary)

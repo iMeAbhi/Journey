@@ -100,10 +100,7 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
             val bottom = colors.surface.copy(alpha = if (dark) .82f else .74f)
             Modifier.shadow(6.dp, shape).clip(shape)
                 .background(Brush.verticalGradient(listOf(top, bottom)))
-                .border(1.dp, Brush.verticalGradient(listOf(
-                    Color.White.copy(alpha = if (dark) .34f else .96f),
-                    Color.White.copy(alpha = .18f)
-                )), shape)
+
         }
         style == "Material You" -> Modifier.background(colors.secondaryContainer, shape)
         else -> Modifier.background(colors.surface, shape)

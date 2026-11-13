@@ -425,8 +425,6 @@ import kotlin.math.roundToInt
       item{Section(if(allTime)"Through the years"else"A year in motion");Small(if(allTime)"Completed trips by departure year"else"Completed trips by departure month");if(allTime)YearChart(trips.groupingBy{Travel.date(it.start).year}.eachCount()){ y -> insightDetail=insightBreakdown("Trips in $y",trips.filter{Travel.date(it.start).year==y}) } else MonthChart((1..12).map{m->trips.count{Travel.date(it.start).monthValue==m}}){ m -> insightDetail=insightBreakdown("${java.time.Month.of(m).name.lowercase().replaceFirstChar{it.uppercase()}} $year",trips.filter{Travel.date(it.start).monthValue==m}) };Divider()}
       item{Section("Nights away by month");MonthlyNightsChart(data,if(allTime)null else year,today);Divider()}
       item{Section("How you travelled");Small("By recorded journey count");Spacer(Modifier.height(8.dp));ModeChart(Travel.modeCounts(trips));Divider()}
-      val total=trips.sumOf{t->t.legs.sumOf{Travel.legKm(t,it)}};val estimates=trips.sumOf{t->t.legs.count{it.km==null}}
-      item{Text("${"%,.0f".format(total)} km",fontSize=24.sp,fontWeight=FontWeight.SemiBold);Small(if(estimates>0)"Includes $estimates straight-line estimates. Routes and actual transport distances may differ."else"From the distances you recorded.")}
       val travelTrips=trips.filter{it.stops.any{stop->!stop.transit}}
       val longest=travelTrips.maxByOrNull{Travel.nights(it)}
       if(longest!=null)item{Section("Longest continuous trip");Small("${Travel.nights(longest)+1} calendar days");TripRow(longest){open(longest)}}
