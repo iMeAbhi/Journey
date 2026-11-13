@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
  val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
  var bookingOrigin by rememberSaveable { mutableStateOf("Home") }
  var bookingOriginSearch by rememberSaveable { mutableStateOf("") }
- var previewTripId by rememberSaveable { mutableStateOf<String?>(null) }
+ var previewPlaceKey by rememberSaveable { mutableStateOf<String?>(null) }
  var exploreView by rememberSaveable { mutableStateOf("List") }
  var coverageOpen by rememberSaveable { mutableStateOf(false) }
  var viewingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
@@ -98,7 +98,7 @@ import kotlin.math.roundToInt
   Background(haze)
   val contentBlur = if (haze != null) Modifier.hazeSource(haze, zIndex = 1f) else Modifier
   val addAvailable = !coverageOpen && trip == null &&
-   (page == "Home" && search.isBlank() || page == "Explore" && exploreView == "List")
+   (page == "Home" && search.isBlank() || page == "Explore")
   Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
    snackbarHost = { SnackbarHost(snack) }, bottomBar = {
     if (trip == null && page != "Bookings" && page != "Home history") {
@@ -149,25 +149,33 @@ import kotlin.math.roundToInt
      else -> TripKind.PAST
     }
     val shown = data.trips.filter { Travel.bucket(it,today) == kind && !Travel.homeLog(it) }
-    Column(Modifier.fillMaxSize().padding(padding)) {
-     Column(Modifier.padding(horizontal = 18.dp)) {
-      Heading("Explore",data.prefs) { navigate("Profile") }
-      ExploreViewSwitch(exploreView) { exploreView = it }
-      ExplorePills(listOf("Past", "Wishlist"), tripTab, tripCounts) { tripTab = it }
-     }
-     Box(Modifier.weight(1f).fillMaxWidth()) {
-      TravelMap(shown, Modifier.fillMaxSize(), expanded = true,
-       onJournal = { t, m, p -> journalPin = Triple(t, m, p) }) { place ->
-        previewTripId = shown.filter { t -> t.stops.any { Travel.placeKey(it.place) == Travel.placeKey(place) } }
-         .maxByOrNull { it.start }?.id
+    Box(Modifier.fillMaxSize()) {
+     TravelMap(shown, Modifier.fillMaxSize(), expanded = true,
+      onJournal = { t, m, p -> journalPin = Triple(t, m, p) }) { place ->
+       previewPlaceKey = Travel.placeKey(place)
+      }
+     Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp)) {
+      Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .94f)) {
+       Column(Modifier.padding(12.dp)) {
+        Heading("Explore",data.prefs) { navigate("Profile") }
+        ExploreViewSwitch(exploreView) { exploreView = it }
+        ExplorePills(listOf("Past", "Wishlist"), tripTab, tripCounts) { tripTab = it; previewPlaceKey = null }
        }
+      }
      }
-     val picked = shown.firstOrNull { it.id == previewTripId }
-     val preview = picked ?: shown.maxByOrNull { it.start }
-     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      preview?.let { trip ->
-       Card(onClick = { open(trip) }, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { Small(if (picked != null) "Selected on map" else if (kind == TripKind.UPCOMING) "Upcoming journey" else if (kind == TripKind.WISHLIST) "From your wishlist" else "Most recent trip"); TripRow(trip) { open(trip) } }
+     val place = shown.asSequence().flatMap { it.stops.asSequence() }.map { it.place }
+      .firstOrNull { Travel.placeKey(it) == previewPlaceKey }
+     if (place != null) {
+      val journeys = shown.filter { trip -> trip.stops.any { Travel.placeKey(it.place) == previewPlaceKey } }
+       .sortedByDescending { it.start }
+      Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+       .padding(bottom = padding.calculateBottomPadding() + 6.dp).padding(horizontal = 16.dp),
+       shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .94f)) {
+       Box(Modifier.padding(horizontal = 10.dp)) {
+        JourneyListRow(place.name, "${journeys.size} ${if (journeys.size == 1) "trip" else "trips"}",
+         journeys.firstNotNullOfOrNull { it.cover }, Icons.Outlined.Place) {
+         insightDetail = InsightDetail(place.name, trips = journeys)
+        }
        }
       }
      }
@@ -374,7 +382,7 @@ import kotlin.math.roundToInt
       if (kind == TripKind.PAST) {
        val featured = shown.firstOrNull { it.cover != null }
        featured?.let { featured ->
-        item(key = "featured-trip") { TripHero(featured, today) { open(featured) } }
+        item(key = "featured-trip") { TripHero(featured, today, height = 330.dp) { open(featured) } }
        }
        shown.filterNot { it.id == featured?.id }.groupBy { it.start.take(7) }.forEach { (month, journeys) ->
         item(key = "trip-month:$month") { Section(pretty("$month-01", "MMMM yyyy")) }
