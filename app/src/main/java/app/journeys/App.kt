@@ -240,7 +240,18 @@ import kotlin.math.roundToInt
         Text(trip.title,color=Color.White,fontSize=40.sp,lineHeight=44.sp,fontWeight=FontWeight.SemiBold)
         Text(journalDates(trip.start,trip.end),color=Color.White,fontSize=16.sp)
         Spacer(Modifier.height(16.dp))
-        ExplorePills(listOf("Timeline","Tickets","Photos","Map"),detailTab,emptyMap()){detailTab=it}
+        Surface(shape = CircleShape, color = Color.White.copy(alpha = .76f)) {
+         Row(Modifier.fillMaxWidth().padding(4.dp)) {
+          listOf("Timeline", "Tickets", "Photos", "Map").forEach { tab ->
+           val active = tab == detailTab
+           Box(Modifier.weight(1f).height(44.dp).clip(CircleShape)
+            .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .clickable(role = Role.Tab) { detailTab = tab }, contentAlignment = Alignment.Center) {
+            Text(tab, color = if (active) MaterialTheme.colorScheme.onPrimary else Color(0xFF32262B), fontSize = 13.sp)
+           }
+          }
+         }
+        }
        }
       }
      }
@@ -278,7 +289,7 @@ import kotlin.math.roundToInt
      }
      }
      if (detailTab == "Timeline") {
-     item{Section("Trip timeline","Add memory"){editId=null;form="memory"}}
+     item{Box(Modifier.padding(horizontal = 12.dp)){Section("Trip timeline","Add memory"){editId=null;form="memory"}}}
      if(days.isEmpty())item{Small("Add a dated memory to start your trip timeline.")}
      days.forEach { (date, memories) ->
       item(key = "trip-day:$date") {
@@ -291,8 +302,12 @@ import kotlin.math.roundToInt
           Spacer(Modifier.width(10.dp))
           Column(Modifier.weight(1f)) {
            Text(pretty(date,"EEEE, d MMM"),style=MaterialTheme.typography.titleMedium)
-           val stops=memories.sumOf { memory -> memory.points.orEmpty().count { it.label!="Route observation" } }
-           Small(if(stops>0) "$stops ${if(stops==1) "stop" else "stops"}" else "${memories.size} ${if(memories.size==1) "entry" else "entries"}")
+           val stops = memories.sumOf { memory -> memory.points.orEmpty().count { it.label != "Route observation" } }
+           val lead = memories.firstNotNullOfOrNull { memory -> journalNote(memory).takeIf { it.isNotBlank() } }
+           Text(lead ?: if (stops > 0) "$stops ${if (stops == 1) "stop" else "stops"}"
+            else "${memories.size} ${if (memories.size == 1) "memory" else "memories"}",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
           }
           Icon(if(expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,if(expanded) "Collapse day" else "Expand day")
          }
@@ -303,41 +318,50 @@ import kotlin.math.roundToInt
           }
          }
         }
-        if (expanded) Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 12.dp, bottom = 8.dp).drawBehind {
-         val x = 2.dp.toPx()
-         drawLine(timelineColor.copy(alpha = .3f), androidx.compose.ui.geometry.Offset(x, 8.dp.toPx()),
-          androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = 1.dp.toPx())
-        }) {
-         memories.sortedBy { m -> m.points.orEmpty().minOfOrNull { it.time }.orEmpty() }
-          .forEachIndexed { index, m ->
-           key(m.id) {
-            if (index > 0) HorizontalDivider()
-        Column(Modifier.padding(vertical = 8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-         m.city?.let{Small(it)}
-         journalNote(m).takeIf{it.isNotBlank()}?.let{Text(it,fontSize=15.sp)}
-         m.points.orEmpty().filterNot { it.label == "Route observation" }.sortedBy { it.time }.forEach { point ->
-          Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).quietClick { journalMap = point },
-           verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-           Box(Modifier.padding(start = 8.dp).size(8.dp).border(1.dp, timelineColor, CircleShape))
-           val time = runCatching { java.time.OffsetDateTime.parse(point.time).format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")) }.getOrNull()
-           Text(listOfNotNull(time, journalPlaceName(point, m.city)).joinToString(" · "), Modifier.weight(1f), fontSize = 14.sp)
-           point.venuePhoto?.let { Picture(it, Modifier.size(86.dp, 48.dp).clip(RoundedCornerShape(9.dp))) }
-          }
-         }
-         if(m.photo!=null)Picture(m.photo,Modifier.fillMaxWidth().height(100.dp).quietClick{choosePhoto("memory:${trip.id}:${m.id}")})
-         if(m.sourceId?.startsWith("gmail-timeline:")==true)Small("Visit time unavailable")
-         Box(Modifier.align(Alignment.End)) {
-          var actions by remember { mutableStateOf(false) }
-          IconButton(onClick = { actions = true }) { Icon(Icons.Outlined.MoreHoriz, "Memory options") }
-          DropdownMenu(actions, { actions = false }) {
-           DropdownMenuItem(text = { Text("Edit memory") }, onClick = { actions = false; editId = m.id; form = "memory" })
-           DropdownMenuItem(text = { Text("Add or change photo") }, onClick = { actions = false; choosePhoto("memory:${trip.id}:${m.id}") })
-           DropdownMenuItem(text = { Text("Delete memory") }, onClick = { actions = false; editId = m.id; confirm = "memory" })
-          }
-         }
+        if (expanded) Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, bottom = 8.dp)
+         .drawBehind {
+          val x = 4.dp.toPx()
+          drawLine(timelineColor.copy(alpha = .35f), androidx.compose.ui.geometry.Offset(x, 0f),
+           androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = 1.dp.toPx())
+         }) {
+         memories.sortedWith(compareBy<Memory> { journalNote(it).isBlank() && it.points.isNullOrEmpty() }
+          .thenBy { it.points.orEmpty().minOfOrNull { point -> point.time }.orEmpty() }).forEach { m ->
+          key(m.id) {
+           val note = journalNote(m)
+           val points = m.points.orEmpty().filterNot { it.label == "Route observation" }.sortedBy { it.time }
+           Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(timelineColor, CircleShape))
+            Spacer(Modifier.width(12.dp))
+            Text(note.ifBlank { m.city ?: "Memory" }, Modifier.weight(1f).padding(vertical = 7.dp), fontSize = 14.sp)
+            m.photo?.let { photoRef ->
+             Picture(photoRef, Modifier.padding(start = 8.dp).size(76.dp, 48.dp).clip(RoundedCornerShape(9.dp))
+              .quietClick { viewingPhoto = photoRef })
+            }
+            var actions by remember { mutableStateOf(false) }
+            Box {
+             IconButton(onClick = { actions = true }) { Icon(Icons.Outlined.MoreHoriz, "Memory options") }
+             DropdownMenu(actions, { actions = false }) {
+              DropdownMenuItem(text = { Text("Edit memory") }, onClick = { actions = false; editId = m.id; form = "memory" })
+              DropdownMenuItem(text = { Text("Add or change photo") }, onClick = { actions = false; choosePhoto("memory:${trip.id}:${m.id}") })
+              DropdownMenuItem(text = { Text("Delete memory") }, onClick = { actions = false; editId = m.id; confirm = "memory" })
+             }
+            }
+           }
+           points.forEach { point ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).quietClick { journalMap = point },
+             verticalAlignment = Alignment.CenterVertically) {
+             Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.surface, CircleShape)
+              .border(1.dp, timelineColor, CircleShape))
+             Spacer(Modifier.width(12.dp))
+             val time = runCatching { java.time.OffsetDateTime.parse(point.time)
+              .format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")) }.getOrNull()
+             Text(listOfNotNull(time, journalPlaceName(point, m.city)).joinToString(" · "),
+              Modifier.weight(1f).padding(vertical = 6.dp), fontSize = 14.sp)
+             point.venuePhoto?.let { Picture(it, Modifier.padding(start = 8.dp).size(76.dp, 48.dp).clip(RoundedCornerShape(9.dp))) }
             }
            }
           }
+         }
         }
        }
       }
@@ -640,6 +664,10 @@ import kotlin.math.roundToInt
     }
     if(busy)item{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){CircularProgressIndicator(Modifier.size(20.dp));Small("Working… your saved journeys stay safe.")}}
    }
+  }
+  if (trip != null && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) {
+   Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+    .background(Color(0xFF292226)).windowInsetsTopHeight(WindowInsets.statusBars))
   }
  }
  when(form){
