@@ -43,20 +43,21 @@ fun IndiaCoverage(trips: List<Trip>, modifier: Modifier, back: () -> Unit, open:
                     FilledIconButton(onClick = back, colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = Color.White.copy(alpha = .22f), contentColor = Color.White
                     )) { Icon(Icons.Outlined.ChevronLeft, "Back") }
-                    Spacer(Modifier.height(80.dp))
-                    Text("India coverage", color = Color.White, style = MaterialTheme.typography.headlineLarge)
+                    Spacer(Modifier.height(58.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("India\ncoverage", Modifier.weight(1f), color = Color.White,
+                            fontSize = 43.sp, lineHeight = 45.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize(),
+                                strokeWidth = 5.dp, color = Color.White, trackColor = Color.White.copy(alpha = .28f))
+                            Text("${(progress * 100).roundToInt()}%", color = Color.White, fontSize = 20.sp)
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Surface(color = Color.White.copy(alpha = .24f), shape = RoundedCornerShape(28.dp)) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize(),
-                                    strokeWidth = 3.dp, color = Color.White, trackColor = Color.White.copy(alpha = .28f))
-                                Text("${(progress * 100).roundToInt()}%", color = Color.White, fontSize = 12.sp)
-                            }
-                            Text("${regionTrips.size} of ${indiaRegions.size} states and union territories",
-                                modifier = Modifier.weight(1f, fill = false), color = Color.White)
-                        }
+                        Text("${regionTrips.size} of ${indiaRegions.size} states and union territories",
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White)
                     }
                 }
             }
@@ -66,9 +67,11 @@ fun IndiaCoverage(trips: List<Trip>, modifier: Modifier, back: () -> Unit, open:
         items(rows, key = { it }) { region ->
             val journeys = regionTrips[region].orEmpty().sortedByDescending { it.start }
             Panel(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-            if (journeys.isEmpty()) JourneyListRow(region, "Still to explore", null, Icons.Outlined.Place) { open(region, journeys) }
-            else JourneyListRow(region, "${journeys.size} ${if (journeys.size == 1) "trip" else "trips"}",
-                journeys.firstNotNullOfOrNull { it.cover }, Icons.Outlined.Place) { open(region, journeys) }
+                Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    if (journeys.isEmpty()) JourneyListRow(region, "Still to explore", null, Icons.Outlined.Place) { open(region, journeys) }
+                    else JourneyListRow(region, "${journeys.size} ${if (journeys.size == 1) "trip" else "trips"}",
+                        journeys.firstNotNullOfOrNull { it.cover }, Icons.Outlined.Place) { open(region, journeys) }
+                }
             }
         }
     }
