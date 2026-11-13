@@ -302,7 +302,20 @@ import kotlin.math.roundToInt
       val next = upcoming.firstOrNull()
       item {
        AppleHomeHero(next, today, search, { search = it }, data.prefs,
-        profile = { navigate("Profile") }, openTrip = { next?.let { open(it) } })
+        profile = { navigate("Profile") }, openTrip = { next?.let { open(it) } },
+        notices = buildList<Pair<String, () -> Unit>> {
+         next?.let { upcomingTrip ->
+          val days = java.time.temporal.ChronoUnit.DAYS.between(today, Travel.date(upcomingTrip.start))
+          if (days in 0L..14L) add((if (days == 0L) "${upcomingTrip.title} today" else "${upcomingTrip.title} in $days ${if (days == 1L) "day" else "days"}") to { open(upcomingTrip) })
+         }
+         val lastEnd = Travel.completed(data).map { Travel.date(it.end) }.filter { it <= today }.maxOrNull()
+         lastEnd?.let {
+          val days = java.time.temporal.ChronoUnit.DAYS.between(it, today)
+          if (days >= 60) add("$days days since your last trip" to { navigate("Planner") })
+         }
+         val pending = data.bookings.count { it.review && !it.ignored }
+         if (pending > 0) add("$pending ${if (pending == 1) "booking" else "bookings"} to review" to { navigate("Bookings") })
+        })
       }
       if(query.isNotEmpty()) {
        val matches=data.trips.filter { t -> !Travel.homeLog(t) && (t.title.contains(query,true) ||
@@ -313,11 +326,6 @@ import kotlin.math.roundToInt
        items(bookings, key={"home-booking:${it.id}"}) { b -> BookingRow(b){bookingId=b.id} }
       } else {
       if(next==null) item { Empty("Your next trip starts here","Add a trip or find dates that use less leave.","Add trip"){form="trip"} }
-      val pending = data.bookings.count { it.review && !it.ignored }
-      if(pending>0) item {
-       Section("Needs attention")
-       JourneyListRow("Review bookings", "$pending ready for review", null, Icons.Outlined.Inbox) { navigate("Bookings") }
-      }
       item {
        val completed = remember(data.trips) { Travel.completed(data) }
        val places = remember(completed) { Travel.visited(data.copy(trips = completed)) }
@@ -435,7 +443,7 @@ import kotlin.math.roundToInt
       if(trips.isEmpty())item{Small("Mark a journey Past after you travel. Planned bookings do not count as completed travel.")}
      }
      "Planner" -> {
-      item { Heading("Leave & trip planner", data.prefs) { navigate("Profile") } }
+      item { Heading("Plan time off", data.prefs) { navigate("Profile") } }
       item {
        val home = data.prefs.homeBases.orEmpty().filter { it.from <= today.toString() }.maxByOrNull { it.from }?.city.orEmpty()
        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

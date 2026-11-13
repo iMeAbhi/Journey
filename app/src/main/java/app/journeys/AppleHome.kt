@@ -7,7 +7,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,7 +25,7 @@ import java.time.temporal.ChronoUnit
 @Composable
 internal fun AppleHomeHero(
     trip: Trip?, today: LocalDate, search: String, changeSearch: (String) -> Unit,
-    prefs: Prefs, profile: () -> Unit, openTrip: () -> Unit
+    prefs: Prefs, profile: () -> Unit, openTrip: () -> Unit, notices: List<Pair<String, () -> Unit>>
 ) {
     val searching = search.isNotBlank()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -41,6 +41,20 @@ internal fun AppleHomeHero(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Journey", Modifier.weight(1f), color = Color.White, fontSize = 36.sp,
                         lineHeight = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp)
+                    var showing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { showing = true }) {
+                            BadgedBox(badge = { if (notices.isNotEmpty()) Badge() }) {
+                                Icon(Icons.Outlined.NotificationsNone, "Notifications", tint = Color.White)
+                            }
+                        }
+                        DropdownMenu(showing, { showing = false }) {
+                            if (notices.isEmpty()) DropdownMenuItem(text = { Text("You're all caught up") }, onClick = { showing = false })
+                            notices.forEach { (label, action) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = { showing = false; action() })
+                            }
+                        }
+                    }
                     Avatar(prefs, profile)
                 }
                 Spacer(Modifier.height(12.dp))

@@ -17,7 +17,8 @@ import java.time.LocalDate
 
 @Composable
 fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome: String, occupied: List<ClosedRange<LocalDate>>, save: (LeaveSettings) -> Unit) {
-    var customDestination by rememberSaveable { mutableStateOf(false) }
+    var tripMode by rememberSaveable { mutableStateOf(true) }
+    var departure by rememberSaveable { mutableStateOf<String?>(null) }
     var destination by rememberSaveable { mutableStateOf("") }
     var duration by rememberSaveable { mutableStateOf("9") }
 
@@ -55,29 +56,32 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
     Small("$weekendDays weekend days · $holidayDays weekday holidays · $allocated leave days")
     Small("${timeOff * 100 / yearDays.size}% of the year off with full leave allocation")
     HorizontalDivider()
-    var pickDestination by rememberSaveable { mutableStateOf(false) }
-    var pickDuration by rememberSaveable { mutableStateOf(false) }
+    val sage = androidx.compose.ui.graphics.Color(0xFFE0EBD7)
+    val ink = androidx.compose.ui.graphics.Color(0xFF142515)
+    val lime = androidx.compose.ui.graphics.Color(0xFFD0F45C)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f)) {
-            OutlinedButton(onClick = { pickDestination = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(destination.ifBlank { "Destination ▾" }, maxLines = 1)
-            }
-            DropdownMenu(pickDestination, { pickDestination = false }) {
-                listOf("New Delhi", "Mumbai", "Bengaluru", "Goa", "Kolkata", "Singapore", "Other destination")
-                    .filterNot { it.equals(home, true) }.forEach { city ->
-                        DropdownMenuItem(text = { Text(city) }, onClick = { destination = if (city == "Other destination") "" else city; pickDestination = false; customDestination = city == "Other destination" })
-                    }
-            }
-        }
-        Box(Modifier.weight(1f)) {
-            OutlinedButton(onClick = { pickDuration = true }, modifier = Modifier.fillMaxWidth()) { Text("$duration days ▾") }
-            DropdownMenu(pickDuration, { pickDuration = false }) {
-                (2..30).forEach { days -> DropdownMenuItem(text = { Text("$days days") }, onClick = { duration = days.toString(); pickDuration = false }) }
+        listOf(true to "Trip", false to "Time off only").forEach { (mode, label) ->
+            Button(onClick = { tripMode = mode }, modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = if (mode == tripMode) lime else sage, contentColor = ink)) {
+                Text(label, maxLines = 1)
             }
         }
     }
-    if (customDestination) OutlinedTextField(destination, { destination = it }, Modifier.fillMaxWidth(), label = { Text("City or airport") }, singleLine = true)
-    val length = duration.toIntOrNull()?.coerceIn(2,30) ?: 9
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (tripMode) {
+            OutlinedTextField(departure ?: home, { departure = it }, Modifier.weight(1f), label = { Text("From") }, singleLine = true)
+            OutlinedTextField(destination, { destination = it }, Modifier.weight(1f), label = { Text("To") }, singleLine = true)
+        }
+        OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(2) }, Modifier.width(82.dp),
+            label = { Text("Days") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+    }
+    val origin = departure ?: home
+    val length = duration.toIntOrNull()?.takeIf { it in 2..30 }
+    if (length == null) {
+        Small("Enter 2–30 days.")
+        return
+    }
     val options = remember(today, length, holidays, occupied) { LeavePlanner.best(today, length, holidays, occupied) }
     if (options.isEmpty()) Small("No clear window of this length in the next 52 weeks.")
     Small("Next 52 weeks · ${if (settings.corporateHolidays.isBlank()) "India national holidays" else "Corporate holidays"}")
@@ -121,7 +125,7 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
             confirmButton = { TextButton(onClick = { chooseLeave = false }) { Text("Cancel") } },
         )
         Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-            if (index == 0) Box(Modifier.fillMaxWidth().height(126.dp)) {
+            if (index == 0) Box(Modifier.fillMaxWidth().height(174.dp)) {
                 Picture("asset:hills.jpg", Modifier.fillMaxSize())
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small,
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(12.dp)) {
@@ -137,12 +141,13 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
                 val free = block.free.toFloat() / block.dates.size
                 LinearProgressIndicator(progress = { free }, modifier = Modifier.fillMaxWidth())
                 Small("${block.free} of ${block.dates.size} days need no leave")
-                Button(modifier = Modifier.fillMaxWidth(), enabled = home.isNotBlank() && destination.isNotBlank(), onClick = {
-                    val query = Uri.encode("Flights from ${home.trim()} to ${destination.trim()} departing $start returning $end")
+                if (tripMode) Button(modifier = Modifier.fillMaxWidth(), enabled = origin.isNotBlank() && destination.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = lime, contentColor = ink), onClick = {
+                    val query = Uri.encode("Flights from ${origin.trim()} to ${destination.trim()} departing $start returning $end")
                     handler.openUri("https://www.google.com/travel/flights?q=$query")
-                }) { Text("Search on Google Flights") }
-                if (destination.isBlank()) Small("Choose a destination to search flights.")
-                if (home.isBlank()) Small("Set your departure city in Leave balance.")
+                }) { Text("Search Google Flights") }
+                if (tripMode && destination.isBlank()) Small("Choose a destination to search flights.")
+                if (tripMode && origin.isBlank()) Small("Enter a departure city.")
                 if (availableCategories.isNotEmpty()) TextButton(onClick = { chooseLeave = true }) { Text("Save planned leave") }
             }
         }
