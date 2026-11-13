@@ -96,19 +96,14 @@ internal fun AppleHomeHero(
 
 @Composable
 internal fun AppleHomeShortcuts(planner: () -> Unit, homes: () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-        Column(Modifier.padding(horizontal = 22.dp)) {
-            listOf(Triple("Plan time off", Icons.Outlined.DateRange, planner),
-                Triple("Home history", Icons.Outlined.History, homes)).forEachIndexed { index, (label, icon, action) ->
-                if (index > 0) HorizontalDivider()
-                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).quietClick(onClick = action),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                        Icon(icon, null)
-                    }
-                    Text(label, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf(Triple("Plan time off", Icons.Outlined.DateRange, planner),
+            Triple("Home history", Icons.Outlined.History, homes)).forEach { (label, icon, action) ->
+            Panel(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).quietClick(onClick = action)) {
+                Column(Modifier.fillMaxWidth().heightIn(min = 100.dp).padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                    Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -327,10 +327,7 @@ import kotlin.math.roundToInt
        items(matches, key={it.id}) { t -> TripRow(t, query=query){open(t)} }
        items(bookings, key={"home-booking:${it.id}"}) { b -> BookingRow(b){bookingId=b.id} }
       } else {
-      val next = data.trips.filter { Travel.bucket(it,today)==TripKind.UPCOMING && it.start.isNotBlank() }.minByOrNull { it.start }
-      if(next!=null) {
-       item { Section("Next trip"); TripHero(next,today) { open(next) } }
-      } else item { Empty("Your next trip starts here","Add a trip or find dates that use less leave.","Add trip"){form="trip"} }
+      if(next==null) item { Empty("Your next trip starts here","Add a trip or find dates that use less leave.","Add trip"){form="trip"} }
       val pending = data.bookings.count { it.review && !it.ignored }
       if(pending>0) item {
        Section("Needs attention")
