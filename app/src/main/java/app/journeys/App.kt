@@ -56,6 +56,14 @@ import kotlin.math.roundToInt
 
  var name by remember(data.prefs.name){mutableStateOf(data.prefs.name)};var task by remember(selected){mutableStateOf("")};var menu by remember{mutableStateOf(false)}
  val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,detailTab){LazyListState()}
+ val homeStatus = page == "Home" && trip == null
+ val lightStatus = MaterialTheme.colorScheme.background.luminance() >= .5f
+ SideEffect {
+  (context as? MainActivity)?.window?.let { window ->
+   androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+    .isAppearanceLightStatusBars = !homeStatus && lightStatus
+  }
+ }
  LaunchedEffect(message){if(message.isNotBlank()){snack.showSnackbar(message,withDismissAction=true);clearMessage()}}
  LaunchedEffect(search){list.scrollToItem(0)}
  LaunchedEffect(data.trips){if(journalCity!="All cities"&&data.trips.none{t->t.memories.any{it.city==journalCity}})journalCity="All cities"}
@@ -179,7 +187,7 @@ import kotlin.math.roundToInt
       insightDetail = insightBreakdown(it, shown)
      }
     }
-   } else    LazyColumn(state=list,modifier=Modifier.fillMaxSize().then(contentBlur).imePadding().padding(horizontal=18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=padding.calculateTopPadding()+10.dp,bottom=padding.calculateBottomPadding()+35.dp)){
+   } else    LazyColumn(state=list,modifier=Modifier.fillMaxSize().then(contentBlur).imePadding().padding(horizontal=if(page=="Home"&&trip==null)0.dp else 18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=if(page=="Home"&&trip==null)0.dp else padding.calculateTopPadding()+10.dp,bottom=padding.calculateBottomPadding()+35.dp)){
     if(trip!=null){
      item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Spacer(Modifier.weight(1f));TextButton(onClick={form="trip"}){Text("Edit trip")};Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Trip options")};DropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Change cover")},onClick={menu=false;choosePhoto("cover:${trip.id}")});if(trip.cover!=null)DropdownMenuItem(text={Text("Remove cover")},onClick={menu=false;save(trip.copy(cover=null))});DropdownMenuItem(text={Text("Delete trip",color=MaterialTheme.colorScheme.error)},onClick={menu=false;confirm="trip"})}}}}
      item{TripHero(trip,today){choosePhoto("cover:${trip.id}")}}
@@ -305,9 +313,12 @@ import kotlin.math.roundToInt
      }
     }else when(page){
      "Home" -> {
-      item { Heading("Journey", data.prefs, "Your travel dashboard") { navigate("Profile") } }
-      item { OutlinedTextField(search,{search=it},Modifier.fillMaxWidth(),label={Text("Search trips, cities or booking references")},singleLine=true) }
-      val query=search.trim()
+      val query = search.trim()
+      val next = data.trips.filter { Travel.bucket(it,today)==TripKind.UPCOMING && it.start.isNotBlank() }.minByOrNull { it.start }
+      item {
+       AppleHomeHero(next, today, search, { search = it }, data.prefs,
+        profile = { navigate("Profile") }, openTrip = { next?.let { open(it) } })
+      }
       if(query.isNotEmpty()) {
        val matches=data.trips.filter { t -> !Travel.homeLog(t) && (t.title.contains(query,true) ||
         t.stops.any { it.place.name.contains(query,true) }) }.sortedByDescending { it.start }
@@ -325,9 +336,9 @@ import kotlin.math.roundToInt
        Section("Needs attention")
        JourneyListRow("Review bookings", "$pending ready for review", null, Icons.Outlined.Inbox) { navigate("Bookings") }
       }
-      item { Section("Shortcuts") }
-      item { JourneyListRow("Plan time off", "Find dates around weekends and holidays", null, Icons.Outlined.DateRange) { navigate("Planner") } }
-      item { JourneyListRow("Home history", "Manage the places you call home", null, Icons.Outlined.Home) { form = "homes" } }
+      item {
+       AppleHomeShortcuts(planner = { navigate("Planner") }, homes = { form = "homes" })
+      }
       }
      }
      "Explore"->{
