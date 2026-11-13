@@ -57,7 +57,7 @@ import kotlin.math.roundToInt
 
  var name by remember(data.prefs.name){mutableStateOf(data.prefs.name)};var task by remember(selected){mutableStateOf("")};var menu by remember{mutableStateOf(false)}
  val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,detailTab){LazyListState()}
- val homeStatus = (page == "Home" || page == "Planner" || page == "Home history") && trip == null
+ val homeStatus = (page == "Home" || page == "Planner" || page == "Home history" || coverageOpen) && trip == null
  val lightStatus = MaterialTheme.colorScheme.background.luminance() >= .5f
  SideEffect {
   (context as? MainActivity)?.window?.let { window ->
@@ -139,7 +139,7 @@ import kotlin.math.roundToInt
     }
    }){padding->
    if (coverageOpen && trip == null) {
-    IndiaCoverage(data.trips, Modifier.fillMaxSize().padding(padding), { coverageOpen = false }) { region, trips ->
+    IndiaCoverage(data.trips, Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()), { coverageOpen = false }) { region, trips ->
      insightDetail = InsightDetail(region, trips = trips)
     }
    } else if (page == "Explore" && exploreView == "Map" && trip == null) {
@@ -337,7 +337,7 @@ import kotlin.math.roundToInt
        AppleHomeShortcuts(listOf(
         HomeTile("Plan time off", Icons.Outlined.DateRange, "${(data.prefs.leaveSettings ?: LeaveSettings()).annualTimeOff(today.year).total} days off") { navigate("Planner") },
         HomeTile("Home history", Icons.Outlined.Home) { selectedHome = null; navigate("Home history") },
-        HomeTile("India coverage", Icons.Outlined.Map, progress = regions.size / 36f) { coverageOpen = true },
+        HomeTile("India coverage", Icons.Outlined.Map, progress = regions.size.toFloat() / indiaRegions.size) { coverageOpen = true },
         HomeTile("Cities covered", Icons.Outlined.LocationCity, "%,d".format(places.size)) { insightDetail = insightBreakdown("cities", completed) },
         HomeTile("Countries", Icons.Outlined.Public, "%,d".format(places.map { it.country }.distinct().size)) { insightDetail = insightBreakdown("countries", completed) },
         HomeTile("Trips", Icons.Outlined.Luggage, "%,d".format(completed.size)) { insightDetail = insightBreakdown("completed trips", completed) },

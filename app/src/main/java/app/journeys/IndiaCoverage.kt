@@ -1,6 +1,12 @@
 package app.journeys
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -24,31 +30,46 @@ fun IndiaCoverage(trips: List<Trip>, modifier: Modifier, back: () -> Unit, open:
     }
     val remaining = indiaRegions.filterNot(regionTrips::containsKey)
     val rows = if (tab == "Visited") regionTrips.keys.sorted() else remaining
-    LazyColumn(modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    val progress = regionTrips.size.toFloat() / indiaRegions.size
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            val cover = regionTrips["Delhi"].orEmpty().firstNotNullOfOrNull { it.cover } ?: "asset:jaipur.jpg"
-            Card(Modifier.fillMaxWidth()) {
-                Picture(cover, Modifier.fillMaxWidth().height(195.dp))
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("India coverage", style = MaterialTheme.typography.headlineSmall)
-                        Small("${regionTrips.size} of ${indiaRegions.size} states and union territories")
+            Box(Modifier.fillMaxWidth().heightIn(min = 330.dp).background(Color(0xFF34252A))) {
+                Picture("asset:jaipur.jpg", Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+                    Color.Black.copy(alpha = .54f), Color.Transparent, Color.Black.copy(alpha = .77f)
+                ))))
+                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp)) {
+                    FilledIconButton(onClick = back, colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color.White.copy(alpha = .22f), contentColor = Color.White
+                    )) { Icon(Icons.Outlined.ChevronLeft, "Back") }
+                    Spacer(Modifier.height(80.dp))
+                    Text("India coverage", color = Color.White, style = MaterialTheme.typography.headlineLarge)
+                    Spacer(Modifier.height(12.dp))
+                    Surface(color = Color.White.copy(alpha = .24f), shape = RoundedCornerShape(28.dp)) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize(),
+                                    strokeWidth = 3.dp, color = Color.White, trackColor = Color.White.copy(alpha = .28f))
+                                Text("${(progress * 100).roundToInt()}%", color = Color.White, fontSize = 12.sp)
+                            }
+                            Text("${regionTrips.size} of ${indiaRegions.size} states and union territories",
+                                modifier = Modifier.weight(1f, fill = false), color = Color.White)
+                        }
                     }
-                    CircularProgressIndicator(progress = { regionTrips.size.toFloat() / indiaRegions.size },
-                        modifier = Modifier.size(44.dp))
                 }
             }
         }
-        item { ExplorePills(listOf("Visited", "Remaining"), tab, mapOf("Visited" to regionTrips.size, "Remaining" to remaining.size)) { tab = it } }
+        item { Box(Modifier.padding(horizontal = 18.dp)) { ExplorePills(listOf("Visited", "Remaining"), tab, mapOf("Visited" to regionTrips.size, "Remaining" to remaining.size)) { tab = it } } }
         if (rows.isEmpty()) item { Small(if (tab == "Visited") "Your visited regions will appear here." else "You've visited every region.") }
         items(rows, key = { it }) { region ->
             val journeys = regionTrips[region].orEmpty().sortedByDescending { it.start }
-            if (journeys.isEmpty()) ListItem(headlineContent = { Text(region) }, leadingContent = { Icon(Icons.Outlined.Place, null) })
+            Panel(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            if (journeys.isEmpty()) JourneyListRow(region, "Still to explore", null, Icons.Outlined.Place) { open(region, journeys) }
             else JourneyListRow(region, "${journeys.size} ${if (journeys.size == 1) "trip" else "trips"}",
                 journeys.firstNotNullOfOrNull { it.cover }, Icons.Outlined.Place) { open(region, journeys) }
-            HorizontalDivider()
+            }
         }
     }
 }
