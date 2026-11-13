@@ -148,7 +148,6 @@ import kotlin.math.roundToInt
      else -> TripKind.PAST
     }
     val shown = data.trips.filter { Travel.bucket(it,today) == kind && !Travel.homeLog(it) }
-    val places = shown.flatMap { it.stops }.filterNot { it.transit }.map { it.place }.distinctBy(Travel::placeKey)
     Column(Modifier.fillMaxSize().padding(padding)) {
      Column(Modifier.padding(horizontal = 18.dp)) {
       Heading("Explore",data.prefs) { navigate("Profile") }
@@ -164,27 +163,12 @@ import kotlin.math.roundToInt
      }
      val picked = shown.firstOrNull { it.id == previewTripId }
      val preview = picked ?: shown.maxByOrNull { it.start }
-     val covered = Travel.visited(data).filter { it.country.equals("India", true) }.mapNotNull { indiaRegion(it.region) }.toSet()
      Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       preview?.let { trip ->
        Card(onClick = { open(trip) }, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { Small(if (picked != null) "Selected on map" else if (kind == TripKind.UPCOMING) "Upcoming journey" else if (kind == TripKind.WISHLIST) "From your wishlist" else "Most recent trip"); TripRow(trip) { open(trip) } }
        }
       }
-      Card(onClick = { coverageOpen = true }, modifier = Modifier.fillMaxWidth()) {
-       Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(Icons.Outlined.Public, null, tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f)) { Text("India coverage", fontWeight = FontWeight.SemiBold); Small("${covered.size} of 36 states and union territories") }
-        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape) {
-         Text("${covered.size * 100 / 36}%", Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-        }
-        Icon(Icons.Outlined.ChevronRight, null)
-       }
-      }
-     }
-     Stats(listOf("${places.size}" to "cities", "${places.map { it.country }.distinct().size}" to "countries", "${shown.size}" to "trips")) {
-      insightDetail = insightBreakdown(it, shown)
      }
     }
    } else    LazyColumn(state=list,modifier=Modifier.fillMaxSize().then(contentBlur).imePadding().padding(horizontal=if(page=="Home"&&trip==null)0.dp else 18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=if(page=="Home"&&trip==null)0.dp else padding.calculateTopPadding()+10.dp,bottom=padding.calculateBottomPadding()+35.dp)){
@@ -335,8 +319,25 @@ import kotlin.math.roundToInt
        JourneyListRow("Review bookings", "$pending ready for review", null, Icons.Outlined.Inbox) { navigate("Bookings") }
       }
       item {
-       AppleHomeShortcuts(planner = { navigate("Planner") }, homes = { form = "homes" },
-        coverage = { coverageOpen = true }, insights = { navigate("Insights") })
+       val completed = remember(data.trips) { Travel.completed(data) }
+       val places = remember(completed) { Travel.visited(data.copy(trips = completed)) }
+       val regions = places.filter { it.country.equals("India", true) }.mapNotNull { indiaRegion(it.region) }.toSet()
+       val distance = remember(completed) { completed.sumOf { trip -> trip.legs.sumOf { Travel.legKm(trip, it) } } }
+       val distanceTrips = completed.filter { it.legs.isNotEmpty() }.sortedByDescending { trip -> trip.legs.sumOf { Travel.legKm(trip, it) } }
+       val nights = remember(data, today) { Travel.insightNights(data, null, today) }
+       AppleHomeShortcuts(listOf(
+        HomeTile("Plan time off", Icons.Outlined.DateRange) { navigate("Planner") },
+        HomeTile("Home history", Icons.Outlined.Home) { form = "homes" },
+        HomeTile("India coverage", Icons.Outlined.Map, progress = regions.size / 36f) { coverageOpen = true },
+        HomeTile("Cities covered", Icons.Outlined.LocationCity, "%,d".format(places.size)) { insightDetail = insightBreakdown("cities", completed) },
+        HomeTile("Countries", Icons.Outlined.Public, "%,d".format(places.map { it.country }.distinct().size)) { insightDetail = insightBreakdown("countries", completed) },
+        HomeTile("Trips", Icons.Outlined.Luggage, "%,d".format(completed.size)) { insightDetail = insightBreakdown("completed trips", completed) },
+        HomeTile("Kilometres travelled", Icons.Outlined.Route, "%,.0f km".format(distance)) {
+         insightDetail = InsightDetail("Kilometres travelled", trips = distanceTrips,
+          plainRows = listOf("%,.0f km total".format(distance), "Includes estimated distances where actual distances are unavailable."))
+        },
+        HomeTile("Nights away", Icons.Outlined.Bedtime, "%,d".format(nights)) { insightDetail = nightsBreakdown(data, null, today) }
+       ))
       }
       if (upcoming.size > 1) {
        item { Box(Modifier.padding(horizontal = 18.dp)) { Section("Later trips") } }

@@ -94,27 +94,36 @@ internal fun AppleHomeHero(
     }
 }
 
+internal data class HomeTile(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val value: String? = null,
+    val progress: Float? = null,
+    val action: () -> Unit
+)
+
 @Composable
-internal fun AppleHomeShortcuts(planner: () -> Unit, homes: () -> Unit, coverage: () -> Unit, insights: () -> Unit) {
-    val tiles = listOf(
-        Triple("Plan time off", Icons.Outlined.DateRange, planner),
-        Triple("Home history", Icons.Outlined.History, homes),
-        Triple("India coverage", Icons.Outlined.Map, coverage),
-        Triple("Travel insights", Icons.Outlined.BarChart, insights)
-    )
+internal fun AppleHomeShortcuts(tiles: List<HomeTile>) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    tiles.chunked(2).forEach { row ->
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        row.forEach { (label, icon, action) ->
-            Panel(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).quietClick(onClick = action)) {
-                Column(Modifier.fillMaxWidth().heightIn(min = 100.dp).padding(15.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-                    Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        tiles.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { tile ->
+                    Panel(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).quietClick(onClick = tile.action)) {
+                        Column(Modifier.fillMaxWidth().heightIn(min = 110.dp).padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (tile.progress == null) Icon(tile.icon, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(tile.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            tile.value?.let { Text(it, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+                            tile.progress?.let { progress ->
+                                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize(), strokeWidth = 3.dp)
+                                    Text("${(progress * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-    }
-}
     }
 }
