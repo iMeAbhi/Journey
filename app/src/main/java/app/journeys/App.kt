@@ -284,15 +284,16 @@ import kotlin.math.roundToInt
           }
          }
         }
-       }
-      }
-      if(expandedTripDay==date) items(memories.sortedBy{m->m.points.orEmpty().minOfOrNull{it.time}.orEmpty()},key={it.id}){m->
-       Panel(Modifier.fillMaxWidth()){
-        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        if (expanded) Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 12.dp, bottom = 8.dp)) {
+         memories.sortedBy { m -> m.points.orEmpty().minOfOrNull { it.time }.orEmpty() }
+          .forEachIndexed { index, m ->
+           key(m.id) {
+            if (index > 0) HorizontalDivider()
+        Column(Modifier.padding(vertical = 8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
          m.city?.let{Small(it)}
          journalNote(m).takeIf{it.isNotBlank()}?.let{Text(it,fontSize=15.sp)}
          JournalPlaces(m) { journalMap = it }
-         if(m.photo!=null)Picture(m.photo,Modifier.fillMaxWidth().height(185.dp).quietClick{choosePhoto("memory:${trip.id}:${m.id}")})
+         if(m.photo!=null)Picture(m.photo,Modifier.fillMaxWidth().height(100.dp).quietClick{choosePhoto("memory:${trip.id}:${m.id}")})
          if(m.sourceId?.startsWith("gmail-timeline:")==true)Small("Visit time unavailable")
          Box(Modifier.align(Alignment.End)) {
           var actions by remember { mutableStateOf(false) }
@@ -303,6 +304,9 @@ import kotlin.math.roundToInt
            DropdownMenuItem(text = { Text("Delete memory") }, onClick = { actions = false; editId = m.id; confirm = "memory" })
           }
          }
+            }
+           }
+          }
         }
        }
       }
