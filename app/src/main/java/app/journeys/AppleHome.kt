@@ -95,10 +95,17 @@ internal fun AppleHomeHero(
 }
 
 @Composable
-internal fun AppleHomeShortcuts(planner: () -> Unit, homes: () -> Unit) {
+internal fun AppleHomeShortcuts(planner: () -> Unit, homes: () -> Unit, coverage: () -> Unit, insights: () -> Unit) {
+    val tiles = listOf(
+        Triple("Plan time off", Icons.Outlined.DateRange, planner),
+        Triple("Home history", Icons.Outlined.History, homes),
+        Triple("India coverage", Icons.Outlined.Map, coverage),
+        Triple("Travel insights", Icons.Outlined.BarChart, insights)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    tiles.chunked(2).forEach { row ->
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(Triple("Plan time off", Icons.Outlined.DateRange, planner),
-            Triple("Home history", Icons.Outlined.History, homes)).forEach { (label, icon, action) ->
+        row.forEach { (label, icon, action) ->
             Panel(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).quietClick(onClick = action)) {
                 Column(Modifier.fillMaxWidth().heightIn(min = 100.dp).padding(15.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -107,5 +114,7 @@ internal fun AppleHomeShortcuts(planner: () -> Unit, homes: () -> Unit) {
                 }
             }
         }
+    }
+}
     }
 }

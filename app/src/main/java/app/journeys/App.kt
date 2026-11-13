@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
  var cityMenu by remember { mutableStateOf(false) }
  var journalCity by rememberSaveable{mutableStateOf("All cities")}
  var insightScope by rememberSaveable{mutableStateOf("All time")}
- var page by rememberSaveable{mutableStateOf("Home")};var selected by rememberSaveable{mutableStateOf<String?>(null)};var tripTab by rememberSaveable{mutableStateOf("Upcoming")};var search by rememberSaveable{mutableStateOf("")};var year by rememberSaveable{mutableIntStateOf(today.year)}
+ var page by rememberSaveable{mutableStateOf("Home")};var selected by rememberSaveable{mutableStateOf<String?>(null)};var tripTab by rememberSaveable{mutableStateOf("Past")};var search by rememberSaveable{mutableStateOf("")};var year by rememberSaveable{mutableIntStateOf(today.year)}
  var form by rememberSaveable{mutableStateOf("")};var editId by rememberSaveable{mutableStateOf<String?>(null)};var confirm by remember{mutableStateOf("")};var photoSheet by remember{mutableStateOf<String?>(null)};var placeSheet by remember{mutableStateOf<Place?>(null)};var bookingId by rememberSaveable{mutableStateOf<String?>(null)}
 
  var name by remember(data.prefs.name){mutableStateOf(data.prefs.name)};var task by remember(selected){mutableStateOf("")};var menu by remember{mutableStateOf(false)}
@@ -70,7 +70,7 @@ import kotlin.math.roundToInt
  val tripCounts = remember(data.trips, today) {
   data.trips.filterNot(Travel::homeLog).groupingBy {
    when(Travel.bucket(it,today)) { TripKind.PAST -> "Past"; TripKind.WISHLIST -> "Wishlist"; else -> "Upcoming" }
-  }.eachCount().let { counts -> listOf("Upcoming","Past","Wishlist").associateWith { counts[it] ?: 0 } }
+  }.eachCount().let { counts -> listOf("Past","Wishlist").associateWith { counts[it] ?: 0 } }
  }
  fun navigate(p:String) {
   if(p == "Bookings" && page != "Bookings") {
@@ -88,7 +88,7 @@ import kotlin.math.roundToInt
  fun save(t:Trip){change(data.copy(trips=if(data.trips.any{it.id==t.id})data.trips.map{if(it.id==t.id)t else it}else data.trips+t))}
  fun prefs(p:Prefs){focus.clearFocus();keyboard?.hide();change(data.copy(prefs=p))}
  fun choosePhoto(target:String){focus.clearFocus();keyboard?.hide();photoSheet=target}
- BackHandler(selected!=null||page!="Home"){if(selected!=null)selected=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings"){navigate(bookingOrigin);search=bookingOriginSearch} else navigate("Home")}
+ BackHandler(selected!=null||page!="Home"||coverageOpen){if(selected!=null)selected=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings"){navigate(bookingOrigin);search=bookingOriginSearch} else navigate("Home")}
  Box(Modifier.fillMaxSize()){
 
   val highContrast = android.provider.Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) != 0
@@ -143,7 +143,7 @@ import kotlin.math.roundToInt
     }
    } else if (page == "Explore" && exploreView == "Map" && trip == null) {
     val kind = when (tripTab) {
-     "Upcoming" -> TripKind.UPCOMING
+     "Past" -> TripKind.PAST
      "Wishlist" -> TripKind.WISHLIST
      else -> TripKind.PAST
     }
@@ -153,7 +153,7 @@ import kotlin.math.roundToInt
      Column(Modifier.padding(horizontal = 18.dp)) {
       Heading("Explore",data.prefs) { navigate("Profile") }
       ExploreViewSwitch(exploreView) { exploreView = it }
-      ExplorePills(listOf("Upcoming", "Past", "Wishlist"), tripTab, tripCounts) { tripTab = it }
+      ExplorePills(listOf("Past", "Wishlist"), tripTab, tripCounts) { tripTab = it }
      }
      Box(Modifier.weight(1f).fillMaxWidth()) {
       TravelMap(shown, Modifier.fillMaxSize(), expanded = true,
@@ -314,7 +314,8 @@ import kotlin.math.roundToInt
     }else when(page){
      "Home" -> {
       val query = search.trim()
-      val next = data.trips.filter { Travel.bucket(it,today)==TripKind.UPCOMING && it.start.isNotBlank() }.minByOrNull { it.start }
+      val upcoming = data.trips.filter { Travel.bucket(it,today)==TripKind.UPCOMING && it.start.isNotBlank() }.sortedBy { it.start }
+      val next = upcoming.firstOrNull()
       item {
        AppleHomeHero(next, today, search, { search = it }, data.prefs,
         profile = { navigate("Profile") }, openTrip = { next?.let { open(it) } })
@@ -334,7 +335,14 @@ import kotlin.math.roundToInt
        JourneyListRow("Review bookings", "$pending ready for review", null, Icons.Outlined.Inbox) { navigate("Bookings") }
       }
       item {
-       AppleHomeShortcuts(planner = { navigate("Planner") }, homes = { form = "homes" })
+       AppleHomeShortcuts(planner = { navigate("Planner") }, homes = { form = "homes" },
+        coverage = { coverageOpen = true }, insights = { navigate("Insights") })
+      }
+      if (upcoming.size > 1) {
+       item { Box(Modifier.padding(horizontal = 18.dp)) { Section("Later trips") } }
+       items(upcoming.drop(1), key = { it.id }) { future ->
+        Box(Modifier.padding(horizontal = 18.dp)) { TripRow(future) { open(future) } }
+       }
       }
       }
      }
@@ -348,9 +356,9 @@ import kotlin.math.roundToInt
        } }
       }
       val pending=data.bookings.count{it.review&&!it.ignored}
-      item{ExploreViewSwitch(exploreView) { exploreView = it }; ExplorePills(listOf("Upcoming","Past","Wishlist"),tripTab,tripCounts){tripTab=it;search=""}}
+      item{ExploreViewSwitch(exploreView) { exploreView = it }; ExplorePills(listOf("Past","Wishlist"),tripTab,tripCounts){tripTab=it;search=""}}
       if(data.trips.size>5||search.isNotBlank())item{OutlinedTextField(search,{search=it},Modifier.fillMaxWidth().testTag("trip-search"),placeholder={Text("Find a journey")},leadingIcon={Icon(Icons.Outlined.Search,null)},singleLine=true,shape=CircleShape)}
-      val kind=when(tripTab){"Past"->TripKind.PAST;"Wishlist"->TripKind.WISHLIST;else->TripKind.UPCOMING}
+      val kind=when(tripTab){"Past"->TripKind.PAST;"Wishlist"->TripKind.WISHLIST;else->TripKind.PAST}
       val shown=data.trips.filter{!Travel.homeLog(it)&&Travel.bucket(it,today)==kind&&(it.title.contains(search,true)||it.stops.any{s->s.place.name.contains(search,true)})}.let{if(kind==TripKind.UPCOMING)it.sortedBy{t->t.start}else it.sortedByDescending{t->t.start}}
       if(shown.isEmpty())item{Empty(if(data.trips.isEmpty())"Your next chapter starts here"else"Room for another adventure",if(data.trips.isEmpty())"Add a journey, connect bookings, or explore with clearly marked fictional examples."else"Add a trip to your ${tripTab.lowercase()} journeys.","Add a trip"){form="trip"};if(data.trips.isEmpty())TextButton(onClick={confirm="demo"}){Text("Explore with dummy data")}}
       if (kind == TripKind.PAST) {
