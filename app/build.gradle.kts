@@ -10,18 +10,11 @@ android {
         applicationId = "app.journeys"
         minSdk = 28
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.4.0"
+        versionCode = 15
+        versionName = "1.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        }
-    }
     if(rootProject.file("debug.keystore").exists()) signingConfigs.getByName("debug") { storeFile = rootProject.file("debug.keystore") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -31,6 +24,8 @@ android {
 val robolectricSdks by configurations.creating
 val robolectricSdk34 by configurations.creating
 dependencies {
+    implementation("dev.chrisbanes.haze:haze:1.5.4")
+    implementation("dev.chrisbanes.haze:haze-materials:1.5.4")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("me.saket.telephoto:zoomable-image-coil3:0.16.0")
     implementation("com.kizitonwose.calendar:compose:2.7.0")

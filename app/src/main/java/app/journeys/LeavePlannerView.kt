@@ -131,7 +131,7 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${pretty(start, "d MMM")} – ${pretty(end, "d MMM yyyy")}${if (index == 0) " · BEST" else ""}", style = MaterialTheme.typography.titleMedium)
                 Small("${block.dates.size} days off · ${block.weekends} weekend · ${block.holidays.size} holiday · ${block.leave.size} leave")
-                LeaveCalendar(block)
+                LeaveCalendar(block, holidays, occupied)
                 if (index > 0) TextButton(onClick = { expandedAlternative = null }) { Text("Collapse") }
                 block.holidays.forEach { (date, name) -> Small("${pretty(date.toString(), "d MMM")} · $name") }
                 val free = block.free.toFloat() / block.dates.size
@@ -193,7 +193,7 @@ private fun LeaveSettingsForm(settings: LeaveSettings, fallbackHome: String, clo
 }
 
 @Composable
-private fun LeaveCalendar(block: LeaveBlock) {
+private fun LeaveCalendar(block: LeaveBlock, holidays: Map<LocalDate, String>, occupied: List<ClosedRange<LocalDate>>) {
     val colors = MaterialTheme.colorScheme
     val first = java.time.YearMonth.from(block.dates.first())
     val last = java.time.YearMonth.from(block.dates.last())
@@ -220,8 +220,11 @@ private fun LeaveCalendar(block: LeaveBlock) {
                 val date = day.date
                 val inside = day.position == DayPosition.MonthDate
                 val color = when {
-                    !inside || date !in block.dates -> colors.surface
-                    date in block.holidays -> colors.tertiaryContainer
+                    !inside -> colors.surface
+                    occupied.any { date in it } -> colors.errorContainer
+                    date in holidays -> colors.tertiaryContainer
+                    date !in block.dates -> colors.surface
+
                     LeavePlanner.weekend(date) -> colors.secondaryContainer
                     else -> colors.primaryContainer
                 }
@@ -237,7 +240,7 @@ private fun LeaveCalendar(block: LeaveBlock) {
     }
     if (first != last) Small("Swipe for the next month")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Leave" to colors.primaryContainer, "Weekend" to colors.secondaryContainer, "Holiday" to colors.tertiaryContainer).forEach { (label, color) ->
+        listOf("Leave" to colors.primaryContainer, "Weekend" to colors.secondaryContainer, "Holiday" to colors.tertiaryContainer, "Booked" to colors.errorContainer).forEach { (label, color) ->
             Surface(color = color, shape = MaterialTheme.shapes.small) {
                 Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
             }

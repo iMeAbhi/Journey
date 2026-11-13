@@ -2,6 +2,16 @@
 package app.journeys
 
 import androidx.activity.compose.BackHandler
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -72,10 +82,53 @@ import kotlin.math.roundToInt
  fun choosePhoto(target:String){focus.clearFocus();keyboard?.hide();photoSheet=target}
  BackHandler(selected!=null||page!="Home"){if(selected!=null)selected=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings"){navigate(bookingOrigin);search=bookingOriginSearch} else navigate("Home")}
  Box(Modifier.fillMaxSize()){
-  Background()
-  Scaffold(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onBackground,snackbarHost={SnackbarHost(snack)},bottomBar={if(trip==null&&page!="Bookings")Box(Modifier.navigationBarsPadding().padding(horizontal=12.dp,vertical=6.dp)){Panel(Modifier.fillMaxWidth()){
-   Row(Modifier.fillMaxWidth().padding(vertical=8.dp)){listOf("Home","Explore","Journal","Insights").forEach{tab->Column(Modifier.weight(1f).quietClick{navigate(tab)}.testTag("nav-$tab").padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){Icon(when(tab){"Home"->Icons.Outlined.Home;"Explore"->Icons.Outlined.Explore;"Trips"->Icons.Outlined.Luggage;"Journal"->Icons.Outlined.MenuBook;"Insights"->Icons.Outlined.BarChart;else->Icons.Outlined.PersonOutline},null,Modifier.size(22.dp),tint=if(page==tab)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant);Text(tab,fontSize=10.sp,color=if(page==tab)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}}}
-  }}} ,floatingActionButton={if(!coverageOpen && trip==null && (page=="Home" && search.isBlank() || page=="Explore" && exploreView=="List"))FloatingActionButton(onClick={form="trip"}){Icon(Icons.Outlined.Add,"Add trip")}}){padding->
+
+  val highContrast = android.provider.Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) != 0
+  val glass = LocalStyle.current == "Glass" && !highContrast
+  val haze = if (glass) remember { HazeState() } else null
+  Background(haze)
+  val contentBlur = if (haze != null) Modifier.hazeSource(haze, zIndex = 1f) else Modifier
+  val addAvailable = !coverageOpen && trip == null &&
+   (page == "Home" && search.isBlank() || page == "Explore" && exploreView == "List")
+  Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
+   snackbarHost = { SnackbarHost(snack) }, bottomBar = {
+    if (trip == null && page != "Bookings") {
+     val tabs = listOf("Home" to Icons.Outlined.Home, "Explore" to Icons.Outlined.Explore,
+      "Journal" to Icons.Outlined.MenuBook, "Insights" to Icons.Outlined.BarChart)
+     val navHaze = haze.takeUnless { page == "Explore" && exploreView == "Map" }
+     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      GlassSurface(navHaze, Modifier.weight(1f)) {
+       BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {
+        val width = maxWidth / tabs.size
+        val selectedTab = tabs.indexOfFirst { it.first == page }
+        val position by animateDpAsState(width * selectedTab.coerceAtLeast(0), spring(), label = "Tab selection")
+        if (selectedTab >= 0) Box(Modifier.offset(x = position).width(width).height(52.dp)
+         .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primaryContainer))
+        Row(Modifier.fillMaxWidth()) {
+         tabs.forEach { (label, icon) ->
+          val interactions = remember { MutableInteractionSource() }
+          val pressed by interactions.collectIsPressedAsState()
+          val scale by animateFloatAsState(if (pressed && glass) .94f else 1f, spring(), label = "Tab press")
+          val tint = if (label == page) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+          Column(Modifier.weight(1f).height(52.dp).scale(scale).clip(RoundedCornerShape(50))
+           .clickable(interactionSource = interactions, indication = null, role = Role.Tab) { navigate(label) }
+           .testTag("nav-$label"), horizontalAlignment = Alignment.CenterHorizontally,
+           verticalArrangement = Arrangement.Center) {
+           Icon(icon, null, Modifier.size(20.dp), tint = tint)
+           Text(label, fontSize = 10.sp, color = tint, maxLines = 1)
+          }
+         }
+        }
+       }
+      }
+      if (addAvailable) GlassSurface(navHaze, Modifier.size(52.dp).clip(RoundedCornerShape(50))
+       .clickable(role = Role.Button) { form = "trip" }) {
+       Icon(Icons.Outlined.Add, "Add trip", Modifier.align(Alignment.Center))
+      }
+     }
+    }
+   }){padding->
    if (coverageOpen && trip == null) {
     IndiaCoverage(data.trips, Modifier.fillMaxSize().padding(padding), { coverageOpen = false }) { region, trips ->
      insightDetail = InsightDetail(region, trips = trips)
@@ -126,7 +179,7 @@ import kotlin.math.roundToInt
       insightDetail = insightBreakdown(it, shown)
      }
     }
-   } else    LazyColumn(state=list,modifier=Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal=18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=10.dp,bottom=if(page in listOf("Home","Explore")&&trip==null)92.dp else 35.dp)){
+   } else    LazyColumn(state=list,modifier=Modifier.fillMaxSize().then(contentBlur).imePadding().padding(horizontal=18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=padding.calculateTopPadding()+10.dp,bottom=padding.calculateBottomPadding()+35.dp)){
     if(trip!=null){
      item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Spacer(Modifier.weight(1f));TextButton(onClick={form="trip"}){Text("Edit trip")};Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Trip options")};DropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Change cover")},onClick={menu=false;choosePhoto("cover:${trip.id}")});if(trip.cover!=null)DropdownMenuItem(text={Text("Remove cover")},onClick={menu=false;save(trip.copy(cover=null))});DropdownMenuItem(text={Text("Delete trip",color=MaterialTheme.colorScheme.error)},onClick={menu=false;confirm="trip"})}}}}
      item{TripHero(trip,today){choosePhoto("cover:${trip.id}")}}

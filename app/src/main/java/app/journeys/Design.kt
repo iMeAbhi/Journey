@@ -1,4 +1,8 @@
 package app.journeys
+
+import dev.chrisbanes.haze.*
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 
 import androidx.compose.foundation.*
@@ -45,8 +49,68 @@ internal fun photoModel(context: android.content.Context, ref: String?): Any? = 
     else -> Photos.file(context, ref)
 }
 
-@Composable fun Background(){Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){if(LocalStyle.current=="Glass"){Picture("asset:coast.jpg",Modifier.fillMaxSize().blur(35.dp));Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha=if(MaterialTheme.colorScheme.background.luminance()<.5f).85f else .72f)))}}}
-@Composable fun Panel(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){val style=LocalStyle.current;val dark=MaterialTheme.colorScheme.background.luminance()<.5f;val fill=when(style){"Glass"->if(dark)Color.White.copy(alpha=.06f)else Color.White.copy(alpha=.43f);"Material You"->MaterialTheme.colorScheme.secondaryContainer;else->MaterialTheme.colorScheme.surface};Column(modifier.clip(RoundedCornerShape(20.dp)).background(fill).then(if(style=="Glass")Modifier.border(.5.dp,Color.White.copy(alpha=.25f),RoundedCornerShape(20.dp))else Modifier),content=content)}
+@Composable
+fun Background(haze: HazeState? = null) {
+    val background = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize().then(if (haze != null) Modifier.hazeSource(haze) else Modifier).background(background)) {
+        if (haze != null) {
+            Picture("asset:coast.jpg", Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                background.copy(alpha = .78f), background.copy(alpha = .38f), background.copy(alpha = .72f)
+            ))))
+        }
+    }
+}
+
+@Composable
+fun GlassSurface(
+    haze: HazeState?,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(50)
+    val surface = MaterialTheme.colorScheme.surface
+    val dark = surface.luminance() < .5f
+    val effect = if (haze == null) {
+        Modifier.background(surface)
+    } else {
+        Modifier.hazeEffect(haze, HazeStyle(
+            backgroundColor = surface,
+            tint = HazeTint(Color.White.copy(alpha = if (dark) .10f else .22f)),
+            blurRadius = 28.dp
+        ))
+    }
+    Box(modifier.shadow(9.dp, shape).clip(shape).then(effect).border(
+        1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .65f), Color.White.copy(alpha = .14f))), shape
+    ), content = content)
+}
+
+@Composable
+fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    val highContrast = android.provider.Settings.Secure.getInt(
+        LocalContext.current.contentResolver, "high_text_contrast_enabled", 0
+    ) != 0
+    val style = LocalStyle.current
+    val treatment = when {
+        style == "Glass" && !highContrast -> {
+            val dark = colors.surface.luminance() < .5f
+            val top = colors.surface.copy(alpha = if (dark) .94f else .89f)
+            val bottom = colors.surface.copy(alpha = if (dark) .82f else .74f)
+            Modifier.shadow(6.dp, shape).clip(shape)
+                .background(Brush.verticalGradient(listOf(top, bottom)))
+                .border(1.dp, Brush.verticalGradient(listOf(
+                    Color.White.copy(alpha = if (dark) .34f else .96f),
+                    Color.White.copy(alpha = .18f)
+                )), shape)
+        }
+        style == "Material You" -> Modifier.background(colors.secondaryContainer, shape)
+        else -> Modifier.background(colors.surface, shape)
+    }
+    Column(modifier.then(treatment), content = content)
+}
+
 fun modeIcon(mode:Mode):ImageVector=when(mode){Mode.FLIGHT->Icons.Outlined.Flight;Mode.TRAIN->Icons.Outlined.Train;Mode.ROAD->Icons.Outlined.DirectionsCar;Mode.BUS->Icons.Outlined.DirectionsBus;Mode.BIKE->Icons.Outlined.PedalBike;Mode.WALK->Icons.Outlined.DirectionsWalk;Mode.BOAT->Icons.Outlined.DirectionsBoat;else->Icons.Outlined.Route}
 fun modeColor(mode:Mode)=when(mode){Mode.TRAIN->Teal;Mode.FLIGHT->Color(0xFF60A6CE);Mode.ROAD->Coral;Mode.BUS->Color(0xFFD4A64D);Mode.BIKE->Color(0xFF9983BA);else->Color(0xFF95B9A1)}
 fun pretty(s:String,pattern:String="d MMM")=runCatching{LocalDate.parse(s).format(DateTimeFormatter.ofPattern(pattern,Locale.ENGLISH))}.getOrDefault(s)
