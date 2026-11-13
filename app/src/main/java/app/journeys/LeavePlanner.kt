@@ -52,3 +52,11 @@ object LeavePlanner {
         return result
     }
 }
+
+internal fun LeaveSettings.remainingLeave(today: LocalDate): Int {
+    val holidays = LeavePlanner.holidays(corporateHolidays, today.year..today.year)
+    val dates = booked.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }
+        .filter { it.year == today.year && !LeavePlanner.weekend(it) && it !in holidays }
+        .distinct()
+    return (categories.sumOf { it.allowance } - dates.size).coerceAtLeast(0)
+}

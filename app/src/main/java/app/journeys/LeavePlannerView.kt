@@ -1,8 +1,5 @@
 package app.journeys
 
-import com.kizitonwose.calendar.compose.HorizontalCalendar
-import com.kizitonwose.calendar.compose.rememberCalendarState
-import com.kizitonwose.calendar.core.DayPosition
 
 import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
@@ -11,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -32,8 +30,7 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
         List(first.lengthOfYear()) { first.plusDays(it.toLong()) }
     }
     val workdays = yearDays.filter { !LeavePlanner.weekend(it) && it !in holidays }.map { it.toString() }.toSet()
-    val yearBookings = settings.booked.filter { it.date in workdays }
-    val used = yearBookings.count { it.date <= today.toString() }
+
     val allocated = settings.categories.sumOf { it.allowance }
 
     val handler = LocalUriHandler.current
@@ -41,28 +38,14 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
         LeaveSettingsForm(settings, home, { edit = false }) { save(it); edit = false }
         return
     }
-    Card(onClick = { edit = true }, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Leave balance", style = MaterialTheme.typography.titleMedium)
-                Small(if (allocated == 0) "Set your leave allowance" else "$used weekdays used this year")
-            }
-            Text(if (allocated == 0) "Set up" else "${allocated - yearBookings.size} days left", color = MaterialTheme.colorScheme.primary)
-        }
-    }
     val weekendDays = yearDays.count(LeavePlanner::weekend)
     val holidayDays = yearDays.size - workdays.size - weekendDays
     val timeOff = (weekendDays + holidayDays + allocated).coerceAtMost(yearDays.size)
-    Small("$weekendDays weekend days · $holidayDays weekday holidays · $allocated leave days")
-    Small("${timeOff * 100 / yearDays.size}% of the year off with full leave allocation")
-    HorizontalDivider()
-    val sage = androidx.compose.ui.graphics.Color(0xFFE0EBD7)
-    val ink = androidx.compose.ui.graphics.Color(0xFF142515)
-    val lime = androidx.compose.ui.graphics.Color(0xFFD0F45C)
+    val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(true to "Trip", false to "Time off only").forEach { (mode, label) ->
             Button(onClick = { tripMode = mode }, modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = if (mode == tripMode) lime else sage, contentColor = ink)) {
+                colors = ButtonDefaults.buttonColors(containerColor = if (mode == tripMode) colors.primaryContainer else colors.surfaceVariant, contentColor = if (mode == tripMode) colors.onPrimaryContainer else colors.onSurfaceVariant)) {
                 Text(label, maxLines = 1)
             }
         }
@@ -80,13 +63,12 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
     val length = duration.toIntOrNull()?.takeIf { it in 2..30 }
     if (length == null) {
         Small("Enter 2–30 days.")
-        return
     }
-    val options = remember(today, length, holidays, occupied) { LeavePlanner.best(today, length, holidays, occupied) }
-    if (options.isEmpty()) Small("No clear window of this length in the next 52 weeks.")
+    val options = remember(today, length, holidays, occupied) { length?.let { LeavePlanner.best(today, it, holidays, occupied) }.orEmpty() }
+    if (length != null && options.isEmpty()) Small("No clear window of this length in the next 52 weeks.")
     Small("Next 52 weeks · ${if (settings.corporateHolidays.isBlank()) "India national holidays" else "Corporate holidays"}")
     val baseline = remember(today, length) {
-        (0L..6L).minOf { LeavePlanner.block(today.plusDays(it), length, emptyMap()).leave.size }
+        (0L..6L).minOf { LeavePlanner.block(today.plusDays(it), length ?: 9, emptyMap()).leave.size }
     }
     val savings = options.filter { it.leave.size < baseline }
     if (options.isNotEmpty() && savings.isEmpty()) Small("No holiday savings for this trip length. Here is the earliest available option.")
@@ -135,20 +117,38 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${pretty(start, "d MMM")} – ${pretty(end, "d MMM yyyy")}${if (index == 0) " · BEST" else ""}", style = MaterialTheme.typography.titleMedium)
                 Small("${block.dates.size} days off · ${block.weekends} weekend · ${block.holidays.size} holiday · ${block.leave.size} leave")
-                LeaveCalendar(block, holidays, occupied)
+                LeaveWindowDays(block)
                 if (index > 0) TextButton(onClick = { expandedAlternative = null }) { Text("Collapse") }
                 block.holidays.forEach { (date, name) -> Small("${pretty(date.toString(), "d MMM")} · $name") }
                 val free = block.free.toFloat() / block.dates.size
                 LinearProgressIndicator(progress = { free }, modifier = Modifier.fillMaxWidth())
                 Small("${block.free} of ${block.dates.size} days need no leave")
                 if (tripMode) Button(modifier = Modifier.fillMaxWidth(), enabled = origin.isNotBlank() && destination.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = lime, contentColor = ink), onClick = {
+                    onClick = {
                     val query = Uri.encode("Flights from ${origin.trim()} to ${destination.trim()} departing $start returning $end")
                     handler.openUri("https://www.google.com/travel/flights?q=$query")
                 }) { Text("Search Google Flights") }
                 if (tripMode && destination.isBlank()) Small("Choose a destination to search flights.")
                 if (tripMode && origin.isBlank()) Small("Enter a departure city.")
                 if (availableCategories.isNotEmpty()) TextButton(onClick = { chooseLeave = true }) { Text("Save planned leave") }
+            }
+        }
+    }
+    Panel(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("${today.year} time off", style = MaterialTheme.typography.titleMedium)
+                Text("$timeOff days off", style = MaterialTheme.typography.headlineSmall)
+                Small("$weekendDays weekend days")
+                Small("$holidayDays weekday holidays")
+                Small("$allocated allocated leave days")
+                TextButton(onClick = { edit = true }) { Text("Manage leave and holidays") }
+            }
+            Box(Modifier.size(70.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { timeOff.toFloat() / yearDays.size },
+                    modifier = Modifier.fillMaxSize(), strokeWidth = 5.dp)
+                Text("${timeOff * 100 / yearDays.size}%")
             }
         }
     }
@@ -198,57 +198,25 @@ private fun LeaveSettingsForm(settings: LeaveSettings, fallbackHome: String, clo
 }
 
 @Composable
-private fun LeaveCalendar(block: LeaveBlock, holidays: Map<LocalDate, String>, occupied: List<ClosedRange<LocalDate>>) {
+private fun LeaveWindowDays(block: LeaveBlock) {
     val colors = MaterialTheme.colorScheme
-    val first = java.time.YearMonth.from(block.dates.first())
-    val last = java.time.YearMonth.from(block.dates.last())
-    androidx.compose.runtime.key(first, last) {
-        val state = rememberCalendarState(
-            startMonth = first,
-            endMonth = last,
-            firstVisibleMonth = first,
-            firstDayOfWeek = java.time.DayOfWeek.MONDAY
-        )
-        HorizontalCalendar(
-            state = state,
-            monthHeader = { month ->
-                Column {
-                    Text(month.yearMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")))
-                    Row(Modifier.fillMaxWidth()) {
-                        listOf("M", "T", "W", "T", "F", "S", "S").forEach { label ->
-                            Text(label, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        }
-                    }
-                }
-            },
-            dayContent = { day ->
-                val date = day.date
-                val inside = day.position == DayPosition.MonthDate
+    block.dates.chunked(7).forEach { dates ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            dates.forEach { date ->
                 val color = when {
-                    !inside -> colors.surface
-                    occupied.any { date in it } -> colors.errorContainer
-                    date in holidays -> colors.tertiaryContainer
-                    date !in block.dates -> colors.surface
-
+                    date in block.holidays -> colors.tertiaryContainer
                     LeavePlanner.weekend(date) -> colors.secondaryContainer
                     else -> colors.primaryContainer
                 }
-                Surface(Modifier.fillMaxWidth().padding(2.dp), shape = MaterialTheme.shapes.small, color = color) {
-                    Text(
-                        if (inside) date.dayOfMonth.toString() else "",
-                        Modifier.padding(vertical = 6.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
+                Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.small, color = color) {
+                    Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(pretty(date.toString(), "EEE"), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleSmall)
+                    }
                 }
             }
-        )
-    }
-    if (first != last) Small("Swipe for the next month")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Leave" to colors.primaryContainer, "Weekend" to colors.secondaryContainer, "Holiday" to colors.tertiaryContainer, "Booked" to colors.errorContainer).forEach { (label, color) ->
-            Surface(color = color, shape = MaterialTheme.shapes.small) {
-                Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
-            }
+            repeat(7 - dates.size) { Spacer(Modifier.weight(1f)) }
         }
     }
+    Small("Weekend · Holiday · Leave day")
 }

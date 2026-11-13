@@ -124,9 +124,10 @@ internal fun AppleHomeShortcuts(tiles: List<HomeTile>) {
                 row.forEach { tile ->
                     Panel(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).quietClick(onClick = tile.action)) {
                         Column(Modifier.fillMaxWidth().heightIn(min = 110.dp).padding(15.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
                             if (tile.progress == null) Icon(tile.icon, null, tint = MaterialTheme.colorScheme.primary)
-                            Text(tile.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tile.label, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             tile.value?.let { Text(it, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
                             tile.progress?.let { progress ->
                                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {

@@ -334,7 +334,7 @@ import kotlin.math.roundToInt
        val distanceTrips = completed.filter { it.legs.isNotEmpty() }.sortedByDescending { trip -> trip.legs.sumOf { Travel.legKm(trip, it) } }
        val nights = remember(data, today) { Travel.insightNights(data, null, today) }
        AppleHomeShortcuts(listOf(
-        HomeTile("Plan time off", Icons.Outlined.DateRange) { navigate("Planner") },
+        HomeTile("Plan time off", Icons.Outlined.DateRange, "${(data.prefs.leaveSettings ?: LeaveSettings()).remainingLeave(today)} days left") { navigate("Planner") },
         HomeTile("Home history", Icons.Outlined.Home) { form = "homes" },
         HomeTile("India coverage", Icons.Outlined.Map, progress = regions.size / 36f) { coverageOpen = true },
         HomeTile("Cities covered", Icons.Outlined.LocationCity, "%,d".format(places.size)) { insightDetail = insightBreakdown("cities", completed) },
