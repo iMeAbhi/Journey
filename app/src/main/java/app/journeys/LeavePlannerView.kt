@@ -33,7 +33,6 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
         return
     }
     val summary = remember(settings, today.year) { settings.annualTimeOff(today.year) }
-    val remaining = remember(settings, today) { settings.remainingLeave(today) }
     Box(Modifier.fillMaxWidth().heightIn(min = 300.dp)) {
         Picture("asset:hills.jpg", Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
@@ -42,12 +41,14 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Plan time off", color = Color.White, style = MaterialTheme.typography.headlineLarge)
-            PlannerPill("$remaining leave days left")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PlannerPill("${summary.total} days off in ${today.year}")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PlannerPill("${summary.total} days off")
+                        PlannerPill("${summary.leave} leave")
+                    }
                     PlannerPill("${summary.weekends} weekends · ${summary.holidays} weekday holidays")
-                    PlannerPill("${summary.leave} allocated leave days")
+
                 }
                 Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(progress = { summary.total.toFloat() / summary.yearDays },
@@ -61,11 +62,11 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
             }
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 
             OutlinedTextField(departure ?: home, { departure = it }, Modifier.weight(1f), label = { Text("From") }, singleLine = true)
             OutlinedTextField(destination, { destination = it }, Modifier.weight(1f), label = { Text("To") }, singleLine = true)
-        OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(2) }, Modifier.width(82.dp),
+        OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(2) }, Modifier.width(76.dp),
             label = { Text("Days") }, singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
     }
@@ -77,15 +78,17 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
     val options = remember(today, length, holidays, occupied) { length?.let { LeavePlanner.best(today, it, holidays, occupied) }.orEmpty() }
     if (length != null && options.isEmpty()) Small("No clear window of this length in the next 52 weeks.")
     Small("Next 52 weeks · ${if (settings.corporateHolidays.isBlank()) "India national holidays" else "Corporate holidays"}")
-    var expandedAlternative by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedWindow by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = options.take(3).firstOrNull { it.dates.first().toString() == selectedWindow } ?: options.firstOrNull()
     options.take(3).forEachIndexed { index, block ->
         val start = block.dates.first().toString()
         val end = block.dates.last().toString()
-        if (index > 0 && expandedAlternative != start) {
-            OutlinedCard(onClick = { expandedAlternative = start }, modifier = Modifier.fillMaxWidth()) {
+        val label = if (index == 0) "Best window" else "Alternative $index"
+        if (block != selected) {
+            OutlinedCard(onClick = { selectedWindow = start }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("${pretty(start, "d MMM")} – ${pretty(end, "d MMM yyyy")}", style = MaterialTheme.typography.titleSmall)
-                    Small("Alternative $index · ${block.dates.size} days off · ${block.leave.size} leave days")
+                    Small("$label · ${block.dates.size} days off · ${block.leave.size} leave days")
                 }
             }
             return@forEachIndexed
@@ -111,19 +114,18 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
             } },
             confirmButton = { TextButton(onClick = { chooseLeave = false }) { Text("Cancel") } },
         )
-        Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-            if (index == 0) Box(Modifier.fillMaxWidth().height(174.dp)) {
-                Picture("asset:hills.jpg", Modifier.fillMaxSize())
+        Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp)) {
+            Box(Modifier.fillMaxWidth().height(150.dp)) {
+                Picture("asset:coast.jpg", Modifier.fillMaxSize())
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small,
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(12.dp)) {
-                    Text("Best window", Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    Text(label, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("${pretty(start, "d MMM")} – ${pretty(end, "d MMM yyyy")}${if (index == 0) " · BEST" else ""}", style = MaterialTheme.typography.titleMedium)
                 Small("${block.dates.size} days off · ${block.weekends} weekend · ${block.holidays.size} holiday · ${block.leave.size} leave")
                 LeaveWindowDays(block)
-                if (index > 0) TextButton(onClick = { expandedAlternative = null }) { Text("Collapse") }
                 block.holidays.forEach { (date, name) -> Small("${pretty(date.toString(), "d MMM")} · $name") }
                 val free = block.free.toFloat() / block.dates.size
                 LinearProgressIndicator(progress = { free }, modifier = Modifier.fillMaxWidth())
