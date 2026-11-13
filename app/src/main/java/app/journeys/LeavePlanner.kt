@@ -60,3 +60,17 @@ internal fun LeaveSettings.remainingLeave(today: LocalDate): Int {
         .distinct()
     return (categories.sumOf { it.allowance } - dates.size).coerceAtLeast(0)
 }
+
+internal data class AnnualTimeOff(val yearDays: Int, val weekends: Int, val holidays: Int, val leave: Int) {
+    val total get() = weekends + holidays + leave
+}
+
+internal fun LeaveSettings.annualTimeOff(year: Int): AnnualTimeOff {
+    val start = LocalDate.of(year, 1, 1)
+    val days = List(start.lengthOfYear()) { start.plusDays(it.toLong()) }
+    val weekends = days.count(LeavePlanner::weekend)
+    val holidays = LeavePlanner.holidays(corporateHolidays, year..year)
+        .keys.count { it.year == year && !LeavePlanner.weekend(it) }
+    val leave = categories.sumOf { it.allowance }.coerceIn(0, days.size - weekends - holidays)
+    return AnnualTimeOff(days.size, weekends, holidays, leave)
+}

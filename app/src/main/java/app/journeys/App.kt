@@ -56,7 +56,7 @@ import kotlin.math.roundToInt
 
  var name by remember(data.prefs.name){mutableStateOf(data.prefs.name)};var task by remember(selected){mutableStateOf("")};var menu by remember{mutableStateOf(false)}
  val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,detailTab){LazyListState()}
- val homeStatus = page == "Home" && trip == null
+ val homeStatus = (page == "Home" || page == "Planner") && trip == null
  val lightStatus = MaterialTheme.colorScheme.background.luminance() >= .5f
  SideEffect {
   (context as? MainActivity)?.window?.let { window ->
@@ -171,7 +171,7 @@ import kotlin.math.roundToInt
       }
      }
     }
-   } else    LazyColumn(state=list,modifier=Modifier.fillMaxSize().then(contentBlur).imePadding().padding(horizontal=if(page=="Home"&&trip==null)0.dp else 18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=if(page=="Home"&&trip==null)0.dp else padding.calculateTopPadding()+10.dp,bottom=padding.calculateBottomPadding()+35.dp)){
+   } else    LazyColumn(state=list,modifier=Modifier.fillMaxSize().then(contentBlur).imePadding().padding(horizontal=if(homeStatus)0.dp else 18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=if(homeStatus)0.dp else padding.calculateTopPadding()+10.dp,bottom=padding.calculateBottomPadding()+35.dp)){
     if(trip!=null){
      item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Spacer(Modifier.weight(1f));TextButton(onClick={form="trip"}){Text("Edit trip")};Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Trip options")};DropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Change cover")},onClick={menu=false;choosePhoto("cover:${trip.id}")});if(trip.cover!=null)DropdownMenuItem(text={Text("Remove cover")},onClick={menu=false;save(trip.copy(cover=null))});DropdownMenuItem(text={Text("Delete trip",color=MaterialTheme.colorScheme.error)},onClick={menu=false;confirm="trip"})}}}}
      item{TripHero(trip,today){choosePhoto("cover:${trip.id}")}}
@@ -334,7 +334,7 @@ import kotlin.math.roundToInt
        val distanceTrips = completed.filter { it.legs.isNotEmpty() }.sortedByDescending { trip -> trip.legs.sumOf { Travel.legKm(trip, it) } }
        val nights = remember(data, today) { Travel.insightNights(data, null, today) }
        AppleHomeShortcuts(listOf(
-        HomeTile("Plan time off", Icons.Outlined.DateRange, "${(data.prefs.leaveSettings ?: LeaveSettings()).remainingLeave(today)} days left") { navigate("Planner") },
+        HomeTile("Plan time off", Icons.Outlined.DateRange, "${(data.prefs.leaveSettings ?: LeaveSettings()).annualTimeOff(today.year).total} days off this year") { navigate("Planner") },
         HomeTile("Home history", Icons.Outlined.Home) { form = "homes" },
         HomeTile("India coverage", Icons.Outlined.Map, progress = regions.size / 36f) { coverageOpen = true },
         HomeTile("Cities covered", Icons.Outlined.LocationCity, "%,d".format(places.size)) { insightDetail = insightBreakdown("cities", completed) },
@@ -443,7 +443,7 @@ import kotlin.math.roundToInt
       if(trips.isEmpty())item{Small("Mark a journey Past after you travel. Planned bookings do not count as completed travel.")}
      }
      "Planner" -> {
-      item { Heading("Plan time off", data.prefs) { navigate("Profile") } }
+
       item {
        val home = data.prefs.homeBases.orEmpty().filter { it.from <= today.toString() }.maxByOrNull { it.from }?.city.orEmpty()
        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
