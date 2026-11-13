@@ -45,6 +45,15 @@ internal fun LazyListScope.journalScreen(
     openTrip: (Trip) -> Unit, openPoint: (JournalPoint) -> Unit
 ) {
     val visits = journalVisits(trips, homes)
+    fun cityPhoto(name: String): String? = when (name.lowercase()) {
+        "goa" -> "asset:coast.jpg"
+        "jaipur" -> "asset:jaipur.jpg"
+        else -> run {
+            trips.firstNotNullOfOrNull { trip ->
+                trip.cover?.takeIf { trip.stops.filterNot { it.transit }.map { it.place.name }.distinct().singleOrNull()?.equals(name, true) == true }
+            }
+        }
+    }
     val cities = visits.groupBy { it.city }
     val cityRows = if (city == "All cities") visits else cities[city].orEmpty()
     val query = search.trim()
@@ -59,6 +68,9 @@ internal fun LazyListScope.journalScreen(
         }
         item {
             OutlinedTextField(search, changeSearch, Modifier.fillMaxWidth(), shape = CircleShape, singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f),
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent),
                 placeholder = { Text("Search memories or places") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
         }
         if (cities.isNotEmpty()) item {
@@ -66,7 +78,7 @@ internal fun LazyListScope.journalScreen(
                 items(cities.entries.filter { (name, entries) -> query.isBlank() || name.contains(query, true) || entries.any { it.title.contains(query, true) } }, key = { it.key }) { (name, entries) ->
                     Column(Modifier.width(82.dp).quietClick { selectVisitMode(false); selectCity(name); changeSearch("") },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        val photo = entries.firstNotNullOfOrNull { it.photo } ?: entries.firstNotNullOfOrNull { it.trip.cover }
+                        val photo = entries.firstNotNullOfOrNull { it.photo } ?: cityPhoto(name)
                         Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
                             contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.Place, null)
@@ -89,6 +101,11 @@ internal fun LazyListScope.journalScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { selectCity("All cities"); changeSearch("") }) { Icon(Icons.Outlined.ChevronLeft, "Back to Journal") }
+                Box(Modifier.padding(end = 12.dp).size(72.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Place, null)
+                    Picture(cityPhoto(city) ?: cityRows.firstNotNullOfOrNull { it.photo }, Modifier.fillMaxSize())
+                }
                 Column(Modifier.weight(1f)) {
                     Text(city, fontFamily = FontFamily.Serif, fontSize = 34.sp)
                     Small("City journal")
@@ -105,12 +122,23 @@ internal fun LazyListScope.journalScreen(
             val entry = group.first()
             Panel(Modifier.fillMaxWidth()) {
                 Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    JourneyListRow(entry.title, "Last visited ${pretty(entry.date, "d MMM yyyy")}", group.firstNotNullOfOrNull { it.photo },
-                        Icons.Outlined.Place) { entry.point?.let(openPoint) ?: openTrip(entry.trip) }
+                    Row(Modifier.fillMaxWidth().quietClick { entry.point?.let(openPoint) ?: openTrip(entry.trip) },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.width(112.dp).height(75.dp).clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Place, null)
+                            Picture(group.firstNotNullOfOrNull { it.photo } ?: cityPhoto(entry.city), Modifier.fillMaxSize())
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.title, fontFamily = FontFamily.Serif, fontSize = 18.sp, maxLines = 2)
+                            Small("Last visited ${pretty(entry.date, "d MMM yyyy")}")
+                        }
+                        Icon(Icons.Outlined.ChevronRight, null)
+                    }
                 }
             }
         }
-    } else items(filtered, key = { it.key }) { entry ->
+    } else items(if (city == "All cities" && !homes && query.isBlank()) filtered.filter { it.photo != null }.let { photos -> photos + filtered.filter { it.photo == null } } else filtered, key = { it.key }) { entry ->
         Row(Modifier.fillMaxWidth().quietClick { entry.point?.let(openPoint) ?: openTrip(entry.trip) },
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.padding(top = 8.dp).size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))

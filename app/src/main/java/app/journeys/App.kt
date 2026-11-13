@@ -104,7 +104,7 @@ import kotlin.math.roundToInt
   val highContrast = android.provider.Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) != 0
   val glass = LocalStyle.current == "Glass" && !highContrast
   val haze = if (glass) remember { HazeState() } else null
-  Background(haze)
+  if (page == "Journal" && trip == null) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) else Background(haze)
   val contentBlur = if (haze != null) Modifier.hazeSource(haze, zIndex = 1f) else Modifier
   val addAvailable = !coverageOpen && trip == null &&
    (page == "Home" && search.isBlank() || page == "Explore")
