@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
  var journalMap by remember { mutableStateOf<JournalPoint?>(null) }
  var journalPin by remember{mutableStateOf<Triple<Trip,Memory,JournalPoint>?>(null)}
  var homeOnly by rememberSaveable { mutableStateOf(false) }
- var cityMenu by remember { mutableStateOf(false) }
+ var journalByVisit by rememberSaveable { mutableStateOf(false) }
  var selectedHome by rememberSaveable { mutableStateOf<String?>(null) }
  var journalCity by rememberSaveable{mutableStateOf("All cities")}
  var insightScope by rememberSaveable{mutableStateOf("All time")}
@@ -61,7 +61,7 @@ import kotlin.math.roundToInt
  var form by rememberSaveable{mutableStateOf("")};var editId by rememberSaveable{mutableStateOf<String?>(null)};var confirm by remember{mutableStateOf("")};var photoSheet by remember{mutableStateOf<String?>(null)};var placeSheet by remember{mutableStateOf<Place?>(null)};var bookingId by rememberSaveable{mutableStateOf<String?>(null)}
 
  var name by remember(data.prefs.name){mutableStateOf(data.prefs.name)};var task by remember(selected){mutableStateOf("")};var menu by remember{mutableStateOf(false)}
- val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,detailTab){LazyListState()}
+ val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,detailTab,journalCity,homeOnly){LazyListState()}
  val exploreList = page == "Explore" && exploreView == "List" && trip == null
  var routeExpanded by rememberSaveable(selected) { mutableStateOf(false) }
  var legsExpanded by rememberSaveable(selected) { mutableStateOf(false) }
@@ -98,7 +98,7 @@ import kotlin.math.roundToInt
  fun save(t:Trip){change(data.copy(trips=if(data.trips.any{it.id==t.id})data.trips.map{if(it.id==t.id)t else it}else data.trips+t))}
  fun prefs(p:Prefs){focus.clearFocus();keyboard?.hide();change(data.copy(prefs=p))}
  fun choosePhoto(target:String){focus.clearFocus();keyboard?.hide();photoSheet=target}
- BackHandler(selected!=null||page!="Home"||coverageOpen){if(selected!=null)selected=null else if(page=="Home history" && selectedHome!=null)selectedHome=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings"){navigate(bookingOrigin);search=bookingOriginSearch} else navigate("Home")}
+ BackHandler(selected!=null||page!="Home"||coverageOpen){if(selected!=null)selected=null else if(page=="Home history" && selectedHome!=null)selectedHome=null else if(page=="Journal" && journalCity!="All cities"){journalCity="All cities";journalByVisit=false} else if(coverageOpen)coverageOpen=false else if(page=="Bookings"){navigate(bookingOrigin);search=bookingOriginSearch} else navigate("Home")}
  Box(Modifier.fillMaxSize()){
 
   val highContrast = android.provider.Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) != 0
@@ -606,47 +606,10 @@ import kotlin.math.roundToInt
       } else items(shown.filterNot { it.id == featured?.id }, key = { it.id }) { journey -> Box(Modifier.padding(horizontal = 18.dp)) { TripRow(journey) { open(journey) } } }
            if(pending>0)item{TextButton(onClick={navigate("Bookings")}){Icon(Icons.Outlined.Inbox,null,Modifier.size(18.dp));Text("Review $pending booking${if(pending==1)""else"s"}",Modifier.padding(start=8.dp))}}
      }
-     "Journal"->{
-      item{Heading("Journal",data.prefs,"Little things worth keeping"){navigate("Profile")}}
-      val allEntries=data.trips.flatMap{t->t.memories.map{t to it}}.sortedByDescending{it.second.date}
-      val cities = allEntries.mapNotNull { it.second.city?.takeUnless { city -> city.endsWith(" route", true) } }.distinct().sorted()
-
-
-      item {
-       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Box {
-         OutlinedButton(onClick = { cityMenu = true }) { Text(journalCity); Icon(Icons.Outlined.ArrowDropDown, null) }
-         DropdownMenu(cityMenu, { cityMenu = false }) {
-          (listOf("All cities") + cities).forEach { city ->
-           DropdownMenuItem(text = { Text(city) }, onClick = { journalCity = city; cityMenu = false })
-          }
-         }
-        }
-        TextButton(onClick = { form = "journal-trip" }) { Text("Add memory") }
-       }
-      }
-      item { Choices(listOf("All memories", "Home logs"), if (homeOnly) "Home logs" else "All memories") { homeOnly = it == "Home logs" } }
-      val entries = allEntries.filter { (journalCity == "All cities" || it.second.city == journalCity) && (homeOnly == Travel.homeLog(it.first)) && (homeOnly || !isRoutineJournalEntry(it.second)) }
-       .let { rows -> if (!homeOnly) rows else rows.distinctBy { (_, memory) ->
-        val note = journalNote(memory).trim().lowercase()
-        Triple(memory.date, memory.city, note.removePrefix("back "))
-       } }
-      if(entries.isEmpty())item{Empty("Bring a journey back to life","Open a trip and add a memory, then attach a photo. Your photos stay on this phone.")}
-      items(entries,key={it.second.id}){(t,m)->Panel(Modifier.fillMaxWidth()){
-       if(m.photo!=null)Picture(m.photo,Modifier.fillMaxWidth().height(220.dp).quietClick{open(t)})
-       Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Text(m.city ?: t.title,style=MaterialTheme.typography.titleMedium,modifier=Modifier.fillMaxWidth().quietClick{open(t)})
-        Small(if(m.sourceId?.startsWith("trip-summary:")==true)journalDates(t.start,t.end)else pretty(m.date,"d MMM yyyy"))
-        journalNote(m).takeIf{it.isNotBlank()}?.let{Text(it,fontSize=14.sp,lineHeight=20.sp)}
-        JournalPlaces(m) { journalMap = it }
-        if(!m.photoCredit.isNullOrBlank()){
-         val uri=LocalUriHandler.current;Small("Destination photo: ${m.photoCredit}")
-         m.photoSource?.let{source->TextButton(onClick={runCatching{uri.openUri(source)}}){Text("Photo source & license")}}
-        }
-        if (!Travel.homeLog(t)) TextButton(onClick={open(t)}){Text("Open journey")}
-       }
-      }}
-     }
+     "Journal" -> journalScreen(data.trips, data.prefs, journalCity, { journalCity = it },
+      homeOnly, { homeOnly = it; journalCity = "All cities" }, search, { search = it },
+      journalByVisit, { journalByVisit = it }, { navigate("Profile") }, { form = "journal-trip" },
+      { open(it) }, { journalMap = it })
      "Insights"->{
       item{Heading("Insights",data.prefs,"The shape of your journeys"){navigate("Profile")}}
       item{Choices(listOf("All time","By year"),insightScope){insightScope=it}}
