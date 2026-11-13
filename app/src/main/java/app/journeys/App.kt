@@ -57,7 +57,8 @@ import kotlin.math.roundToInt
 
  var name by remember(data.prefs.name){mutableStateOf(data.prefs.name)};var task by remember(selected){mutableStateOf("")};var menu by remember{mutableStateOf(false)}
  val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,detailTab){LazyListState()}
- val homeStatus = (page == "Home" || page == "Planner" || page == "Home history" || coverageOpen) && trip == null
+ val exploreList = page == "Explore" && exploreView == "List" && trip == null
+ val homeStatus = (page == "Home" || page == "Planner" || page == "Home history" || coverageOpen || exploreList) && trip == null
  val lightStatus = MaterialTheme.colorScheme.background.luminance() >= .5f
  SideEffect {
   (context as? MainActivity)?.window?.let { window ->
@@ -165,14 +166,15 @@ import kotlin.math.roundToInt
      }
      val place = shown.asSequence().flatMap { it.stops.asSequence() }.map { it.place }
       .firstOrNull { Travel.placeKey(it) == previewPlaceKey }
+      ?: shown.sortedByDescending { it.start }.firstNotNullOfOrNull { journey -> journey.stops.lastOrNull { !it.transit }?.place }
      if (place != null) {
-      val journeys = shown.filter { trip -> trip.stops.any { Travel.placeKey(it.place) == previewPlaceKey } }
+      val journeys = shown.filter { trip -> trip.stops.any { Travel.placeKey(it.place) == Travel.placeKey(place) } }
        .sortedByDescending { it.start }
       Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
        .padding(bottom = padding.calculateBottomPadding() + 6.dp).padding(horizontal = 16.dp),
        shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .94f)) {
        Box(Modifier.padding(horizontal = 10.dp)) {
-        JourneyListRow(place.name, "${journeys.size} ${if (journeys.size == 1) "trip" else "trips"}",
+        JourneyListRow(place.name, listOf(place.region.takeUnless { it.equals(place.name, true) }.orEmpty(), "${journeys.size} ${if (journeys.size == 1) "trip" else "trips"}").filter { it.isNotBlank() }.joinToString(" · "),
          journeys.firstNotNullOfOrNull { it.cover }, Icons.Outlined.Place) {
          insightDetail = InsightDetail(place.name, trips = journeys)
         }
@@ -365,7 +367,7 @@ import kotlin.math.roundToInt
       }
      }
      "Explore"->{
-      item{Heading("Explore",data.prefs){navigate("Profile")}}
+
       val lastEnd = Travel.completed(data).filter { it.stops.isNotEmpty() && it.end <= today.toString() }.maxOfOrNull { it.end }
       if (lastEnd != null) {
        val days = java.time.temporal.ChronoUnit.DAYS.between(Travel.date(lastEnd), today)
@@ -374,21 +376,47 @@ import kotlin.math.roundToInt
        } }
       }
       val pending=data.bookings.count{it.review&&!it.ignored}
-      item{ExploreViewSwitch(exploreView) { exploreView = it }; ExplorePills(listOf("Past","Wishlist"),tripTab,tripCounts){tripTab=it;search=""}}
-      if(data.trips.size>5||search.isNotBlank())item{OutlinedTextField(search,{search=it},Modifier.fillMaxWidth().testTag("trip-search"),placeholder={Text("Find a journey")},leadingIcon={Icon(Icons.Outlined.Search,null)},singleLine=true,shape=CircleShape)}
-      val kind=when(tripTab){"Past"->TripKind.PAST;"Wishlist"->TripKind.WISHLIST;else->TripKind.PAST}
-      val shown=data.trips.filter{!Travel.homeLog(it)&&Travel.bucket(it,today)==kind&&(it.title.contains(search,true)||it.stops.any{s->s.place.name.contains(search,true)})}.let{if(kind==TripKind.UPCOMING)it.sortedBy{t->t.start}else it.sortedByDescending{t->t.start}}
+      val kind = if (tripTab == "Wishlist") TripKind.WISHLIST else TripKind.PAST
+      val shown = data.trips.filter { !Travel.homeLog(it) && Travel.bucket(it,today) == kind &&
+       (it.title.contains(search,true) || it.stops.any { stop -> stop.place.name.contains(search,true) }) }.sortedByDescending { it.start }
+      val featured = if (search.isBlank()) shown.firstOrNull { it.cover != null } ?: shown.firstOrNull() else null
+      item(key = "explore-hero") {
+       Box(Modifier.fillMaxWidth().heightIn(min = if (featured == null) 205.dp else 440.dp)
+        .clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)).background(Color(0xFF3D3036))) {
+        Picture(featured?.cover ?: "asset:hills.jpg", Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+         Color.Black.copy(alpha = .65f), Color.Transparent, Color.Black.copy(alpha = .76f)
+        ))))
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(18.dp)) {
+         Row(verticalAlignment = Alignment.CenterVertically) {
+          Text("Explore", Modifier.weight(1f), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
+          Avatar(data.prefs, { navigate("Profile") })
+         }
+         Spacer(Modifier.height(10.dp))
+         ExploreViewSwitch(exploreView) { exploreView = it }
+         ExplorePills(listOf("Past", "Wishlist"), tripTab, tripCounts) { tripTab = it; search = ""; previewPlaceKey = null }
+        }
+        featured?.let { journey ->
+         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().quietClick { open(journey) }.padding(20.dp)) {
+          Text(journey.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
+          if (journey.start.isNotBlank()) Text(
+           listOf(journey.start, journey.end).filter { it.isNotBlank() }.distinct().joinToString(" – ") { pretty(it, "d MMM yyyy") },
+           color = Color.White, fontSize = 16.sp)
+         }
+        }
+       }
+      }
+      if (data.trips.size > 5 || search.isNotBlank()) item {
+       OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 18.dp).testTag("trip-search"),
+        placeholder = { Text("Find a journey") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true, shape = CircleShape)
+      }
       if(shown.isEmpty())item{Empty(if(data.trips.isEmpty())"Your next chapter starts here"else"Room for another adventure",if(data.trips.isEmpty())"Add a journey, connect bookings, or explore with clearly marked fictional examples."else"Add a trip to your ${tripTab.lowercase()} journeys.","Add a trip"){form="trip"};if(data.trips.isEmpty())TextButton(onClick={confirm="demo"}){Text("Explore with dummy data")}}
       if (kind == TripKind.PAST) {
-       val featured = shown.firstOrNull { it.cover != null }
-       featured?.let { featured ->
-        item(key = "featured-trip") { TripHero(featured, today, height = 330.dp) { open(featured) } }
-       }
        shown.filterNot { it.id == featured?.id }.groupBy { it.start.take(7) }.forEach { (month, journeys) ->
-        item(key = "trip-month:$month") { Section(pretty("$month-01", "MMMM yyyy")) }
-        items(journeys, key = { it.id }) { journey -> TripRow(journey) { open(journey) }; HorizontalDivider() }
+        item(key = "trip-month:$month") { Box(Modifier.padding(horizontal = 18.dp)) { Section(pretty("$month-01", "MMMM yyyy")) } }
+        items(journeys, key = { it.id }) { journey -> Box(Modifier.padding(horizontal = 18.dp)) { TripRow(journey) { open(journey) } } }
        }
-      } else if(shown.isNotEmpty()){item{TripHero(shown.first(),today){open(shown.first())}};item{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){shown.first().legs.map{it.mode}.distinct().take(4).forEach{Icon(modeIcon(it),null,Modifier.size(21.dp),tint=MaterialTheme.colorScheme.primary)};Small("${shown.first().stops.size} stops${if(shown.first().companions.isNotBlank())" · ${shown.first().companions}"else""}")}};items(shown.drop(1),key={it.id}){t->TripRow(t){open(t)};Divider()}}
+      } else items(shown.filterNot { it.id == featured?.id }, key = { it.id }) { journey -> Box(Modifier.padding(horizontal = 18.dp)) { TripRow(journey) { open(journey) } } }
            if(pending>0)item{TextButton(onClick={navigate("Bookings")}){Icon(Icons.Outlined.Inbox,null,Modifier.size(18.dp));Text("Review $pending booking${if(pending==1)""else"s"}",Modifier.padding(start=8.dp))}}
      }
      "Journal"->{
