@@ -10,7 +10,7 @@ enum class TripKind { UPCOMING, PAST, WISHLIST }
 enum class Mode(val label:String){FLIGHT("Flight"),TRAIN("Train"),ROAD("Road"),BUS("Bus"),BIKE("Bike"),WALK("Walk"),BOAT("Boat"),OTHER("Other")}
 data class Place(val key:String=uid(),val name:String,val country:String,val region:String="",val lat:Double,val lon:Double,val alias:String="",val population:Long=0)
 data class Stop(val id:String=uid(),val place:Place,val transit:Boolean=false,val note:String="")
-data class Leg(val id:String=uid(),val from:String,val to:String,val mode:Mode=Mode.TRAIN,val km:Double?=null)
+data class Leg(val id:String=uid(),val from:String,val to:String,val mode:Mode=Mode.TRAIN,val km:Double?=null,val departureDate:String?=null)
 data class JournalPoint(val lat:Double,val lon:Double,val time:String,val label:String="Recorded place",val placeId:String?=null,val venue:String?=null,val venuePhoto:String?=null,val venueCredit:String?=null,val venueSource:String?=null)
 data class Memory(val id:String=uid(),val date:String,val note:String="",val photo:String?=null,val city:String?=null,val sourceId:String?=null,val points:List<JournalPoint>?=null,val photoCredit:String?=null,val photoSource:String?=null,val ticketEmailId:String?=null)
 data class TaskItem(val id:String=uid(),val title:String,val done:Boolean=false)

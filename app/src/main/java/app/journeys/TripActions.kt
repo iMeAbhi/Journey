@@ -38,3 +38,22 @@ internal fun RouteSection(title: String, expanded: Boolean, toggle: () -> Unit) 
         }
     }
 }
+
+@Composable
+internal fun TripTransportRow(mode: Mode, route: String, actionLabel: String?, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(shape = androidx.compose.foundation.shape.CircleShape, color = colors.primary,
+            modifier = Modifier.size(8.dp)) {}
+        Surface(shape = MaterialTheme.shapes.medium, color = colors.primaryContainer) {
+            Icon(modeIcon(mode), null, Modifier.padding(9.dp).size(20.dp), tint = colors.onPrimaryContainer)
+        }
+        Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
+            Text(route, style = MaterialTheme.typography.titleSmall)
+            if (actionLabel == null) Small(mode.label)
+            else Text("${mode.label} · $actionLabel", Modifier.quietClick(onClick = open).padding(vertical = 5.dp),
+                style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        }
+    }
+}

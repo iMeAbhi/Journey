@@ -193,13 +193,32 @@ import kotlin.math.roundToInt
    } else    LazyColumn(state=list,userScrollEnabled=!touchingTripMap,modifier=Modifier.fillMaxSize().then(contentBlur).imePadding().padding(horizontal=if(homeStatus||trip!=null)0.dp else 18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=if(homeStatus||trip!=null)0.dp else padding.calculateTopPadding()+10.dp,bottom=padding.calculateBottomPadding()+35.dp)){
     if(trip!=null){
      val datedMemories=trip.memories.distinctBy { Triple(it.date, it.city, if (it.points.isNullOrEmpty() && it.photo == null) journalNote(it).lowercase().trim().ifBlank { it.id } else it.id) }.filterNot{it.sourceId?.startsWith("trip-summary:")==true&&journalNote(it).isBlank()&&it.photo==null}
-     val days=datedMemories.groupBy{it.date}.toSortedMap()
+     val stopsById = trip.stops.associateBy { it.id }
+     val linkedTickets = data.bookings.filter { it.tripId == trip.id && !it.ignored }
+     val souvenirsByRoute = souvenirTickets(trip, linkedTickets).groupBy { Triple(it.mode, it.origin, it.destination) }
+     val transport = trip.legs.mapNotNull { leg ->
+      val from = stopsById[leg.from]?.place?.name ?: return@mapNotNull null
+      val to = stopsById[leg.to]?.place?.name ?: return@mapNotNull null
+      val mode = when (leg.mode) {
+       Mode.FLIGHT -> "Flight"
+       Mode.TRAIN -> "Train"
+       Mode.BUS -> "Bus"
+       Mode.ROAD, Mode.BIKE -> "Car / road"
+       else -> null
+      }
+      val date = souvenirsByRoute[Triple(mode, from, to)]?.singleOrNull()?.date
+       ?: leg.departureDate ?: trip.start.takeIf { it.isNotBlank() && it == trip.end }
+      Triple(leg.mode, "$from → $to", date)
+     }
+     val days = datedMemories.groupBy { it.date }.toMutableMap()
+     transport.mapNotNull { it.third }.forEach { date -> days.putIfAbsent(date, emptyList()) }
+     val orderedDays = days.toSortedMap()
      val shareTrip = {
        val summary=buildString{
         appendLine(trip.title)
         appendLine(journalDates(trip.start,trip.end))
         if(trip.stops.isNotEmpty())appendLine(trip.stops.joinToString(" → "){it.place.name})
-        days.forEach{(date,memories)->
+        orderedDays.forEach{(date,memories)->
          appendLine()
          appendLine(pretty(date,"d MMMM yyyy"))
          memories.sortedBy{m->m.points.orEmpty().minOfOrNull{it.time}.orEmpty()}.forEach{m->
@@ -239,6 +258,18 @@ import kotlin.math.roundToInt
         Spacer(Modifier.height(105.dp))
         Text(trip.title,color=Color.White,fontSize=40.sp,lineHeight=44.sp,fontWeight=FontWeight.SemiBold)
         Text(journalDates(trip.start,trip.end),color=Color.White,fontSize=16.sp)
+        if (trip.legs.zipWithNext().any { (a, b) -> a.to == b.from } && transport.isNotEmpty()) {
+         Spacer(Modifier.height(10.dp))
+         val route = trip.legs.take(3).let { legs ->
+          (listOf(legs.first().from) + legs.map { it.to }).mapNotNull { stopsById[it]?.place?.name }
+         }
+         Surface(shape = CircleShape, color = Color.White.copy(alpha = .76f),
+          modifier = Modifier.fillMaxWidth().quietClick { routeExpanded = true; legsExpanded = true; detailTab = "Map" }) {
+          Text(route.joinToString(" → "), Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+           color = Color(0xFF32262B), fontSize = 13.sp, maxLines = 2,
+           overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+         }
+        }
         Spacer(Modifier.height(16.dp))
         Surface(shape = CircleShape, color = Color.White.copy(alpha = .76f)) {
          Row(Modifier.fillMaxWidth().padding(4.dp)) {
@@ -291,9 +322,10 @@ import kotlin.math.roundToInt
      if (detailTab == "Timeline") {
      item{Box(Modifier.padding(horizontal = 12.dp)){Section("Trip timeline","Add memory"){editId=null;form="memory"}}}
      if(days.isEmpty())item{Small("Add a dated memory to start your trip timeline.")}
-     days.forEach { (date, memories) ->
+     orderedDays.forEach { (date, memories) ->
       item(key = "trip-day:$date") {
        val expanded = expandedTripDay == date
+       val legsToday = transport.filter { it.third == date }
        val timelineColor = MaterialTheme.colorScheme.primary
        Panel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column(Modifier.fillMaxWidth().quietClick { expandedTripDay = if (expanded) null else date }.padding(12.dp)) {
@@ -304,7 +336,7 @@ import kotlin.math.roundToInt
            Text(pretty(date,"EEEE, d MMM"),style=MaterialTheme.typography.titleMedium)
            val stops = memories.sumOf { memory -> memory.points.orEmpty().count { it.label != "Route observation" } }
            val lead = memories.firstNotNullOfOrNull { memory -> journalNote(memory).takeIf { it.isNotBlank() } }
-           Text(lead ?: if (stops > 0) "$stops ${if (stops == 1) "stop" else "stops"}"
+           Text(legsToday.firstOrNull()?.second ?: lead ?: if (stops > 0) "$stops ${if (stops == 1) "stop" else "stops"}"
             else "${memories.size} ${if (memories.size == 1) "memory" else "memories"}",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -324,12 +356,25 @@ import kotlin.math.roundToInt
           drawLine(timelineColor.copy(alpha = .35f), androidx.compose.ui.geometry.Offset(x, 0f),
            androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = 1.dp.toPx())
          }) {
+         legsToday.forEach { (mode, route, _) ->
+          val ticket = mode in listOf(Mode.FLIGHT, Mode.TRAIN, Mode.BUS)
+          TripTransportRow(mode, route, if (ticket) "View tickets" else "View route") {
+           if (ticket) detailTab = "Tickets" else { routeExpanded = true; legsExpanded = true; detailTab = "Map" }
+          }
+         }
          memories.sortedWith(compareBy<Memory> { journalNote(it).isBlank() && it.points.isNullOrEmpty() }
           .thenBy { it.points.orEmpty().minOfOrNull { point -> point.time }.orEmpty() }).forEach { m ->
           key(m.id) {
            val note = journalNote(m)
            val points = m.points.orEmpty().filterNot { it.label == "Route observation" }.sortedBy { it.time }
-           Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+           val noteMode = when {
+            note.startsWith("Train from ", true) -> Mode.TRAIN
+            note.contains(" by bus from ", true) -> Mode.BUS
+            else -> null
+           }
+           if (noteMode != null && legsToday.none { it.first == noteMode }) {
+            TripTransportRow(noteMode, note, null) {}
+           } else Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(timelineColor, CircleShape))
             Spacer(Modifier.width(12.dp))
             Text(note.ifBlank { m.city ?: "Memory" }, Modifier.weight(1f).padding(vertical = 7.dp), fontSize = 14.sp)

@@ -125,7 +125,7 @@ internal fun souvenirTickets(trip: Trip, bookings: List<Booking>): List<Souvenir
             "Bus" -> "Coach ticket"
             else -> "Road trip"
         }
-        SouvenirTicket(mode, from, to, template, booking?.start?.takeIf { it.isNotBlank() } ?: note?.date
+        SouvenirTicket(mode, from, to, template, booking?.start?.takeIf { it.isNotBlank() } ?: leg.departureDate ?: note?.date
             )
     }
 
