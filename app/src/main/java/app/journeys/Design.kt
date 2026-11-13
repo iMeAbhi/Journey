@@ -1,4 +1,5 @@
 package app.journeys
+import androidx.compose.ui.platform.testTag
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,10 +38,11 @@ val LocalStyle=staticCompositionLocalOf{"Solid"}
 fun modeIcon(mode:Mode):ImageVector=when(mode){Mode.FLIGHT->Icons.Outlined.Flight;Mode.TRAIN->Icons.Outlined.Train;Mode.ROAD->Icons.Outlined.DirectionsCar;Mode.BUS->Icons.Outlined.DirectionsBus;Mode.BIKE->Icons.Outlined.PedalBike;Mode.WALK->Icons.Outlined.DirectionsWalk;Mode.BOAT->Icons.Outlined.DirectionsBoat;else->Icons.Outlined.Route}
 fun modeColor(mode:Mode)=when(mode){Mode.TRAIN->Teal;Mode.FLIGHT->Color(0xFF60A6CE);Mode.ROAD->Coral;Mode.BUS->Color(0xFFD4A64D);Mode.BIKE->Color(0xFF9983BA);else->Color(0xFF95B9A1)}
 fun pretty(s:String,pattern:String="d MMM")=runCatching{LocalDate.parse(s).format(DateTimeFormatter.ofPattern(pattern,Locale.ENGLISH))}.getOrDefault(s)
-fun dates(t:Trip)=if(t.start.isBlank())"Someday, somewhere" else "${pretty(t.start)} – ${pretty(t.end)} · ${Travel.nights(t)} nights"
+fun nightLabel(count: Long) = "$count ${if (count == 1L) "night" else "nights"}"
+fun dates(t:Trip)=if(t.start.isBlank())"Someday, somewhere" else "${pretty(t.start, if(t.start.take(4)==t.end.take(4)) "d MMM" else "d MMM yyyy")} – ${pretty(t.end,"d MMM yyyy")} · ${nightLabel(Travel.nights(t))}"
 @Composable fun Avatar(p:Prefs,click:()->Unit,size:Int=36){Box(Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).quietClick(onClick=click).testTag("avatar"),contentAlignment=Alignment.Center){if(p.avatar!=null)Picture(p.avatar,Modifier.fillMaxSize(),"Profile photo")else Text(p.name.split(' ').filter{it.isNotBlank()}.take(2).map{it.first().uppercaseChar()}.joinToString("").ifBlank{"ME"},fontSize=(size*.29f).sp,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold)}}
-@Composable fun Heading(title:String,p:Prefs,subtitle:String?=null,add:(()->Unit)?=null,profile:()->Unit){Row(Modifier.fillMaxWidth().padding(bottom=5.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontSize=27.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.7).sp);if(subtitle!=null)Text(subtitle,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(top=4.dp))};if(add!=null){IconButton(onClick=add,modifier=Modifier.size(38.dp).background(Coral.copy(alpha=.11f),CircleShape)){Icon(Icons.Outlined.Add,"Add trip",tint=Coral)};Spacer(Modifier.width(8.dp))};Avatar(p,profile)}}
-@Composable fun Tabs(values:List<String>,selected:String,select:(String)->Unit){Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceAround){values.forEach{label->Column(Modifier.quietClick{select(label)}.padding(horizontal=12.dp,vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally){Text(label,fontSize=13.sp,fontWeight=if(label==selected)FontWeight.SemiBold else FontWeight.Normal,color=if(label==selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant);Spacer(Modifier.height(10.dp));Box(Modifier.height(2.dp).width(if(label==selected)55.dp else 0.dp).background(MaterialTheme.colorScheme.primary,CircleShape))}}}}
+@Composable fun Heading(title:String,p:Prefs,subtitle:String?=null,add:(()->Unit)?=null,showAvatar:Boolean=true,profile:()->Unit){Row(Modifier.fillMaxWidth().padding(bottom=5.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontSize=27.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.7).sp);if(subtitle!=null)Text(subtitle,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(top=4.dp))};if(add!=null){IconButton(onClick=add,modifier=Modifier.size(38.dp).background(Coral.copy(alpha=.11f),CircleShape)){Icon(Icons.Outlined.Add,"Add trip",tint=Coral)};Spacer(Modifier.width(8.dp))};if(showAvatar)Avatar(p,profile)}}
+@Composable fun Tabs(values:List<String>,selected:String,counts:Map<String,Int> = emptyMap(),select:(String)->Unit){Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceAround){values.forEach{label->Column(Modifier.quietClick{select(label)}.padding(horizontal=12.dp,vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally){Text(counts[label]?.let { "$label $it" } ?: label,fontSize=13.sp,fontWeight=if(label==selected)FontWeight.SemiBold else FontWeight.Normal,color=if(label==selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant);Spacer(Modifier.height(10.dp));Box(Modifier.height(2.dp).width(if(label==selected)55.dp else 0.dp).background(MaterialTheme.colorScheme.primary,CircleShape))}}}}
 @Composable fun Divider(){HorizontalDivider(thickness=.6.dp,color=MaterialTheme.colorScheme.outline.copy(alpha=.22f))}
 @Composable fun Section(title:String,action:String?=null,onAction:()->Unit={}){Row(Modifier.fillMaxWidth().padding(top=4.dp),verticalAlignment=Alignment.CenterVertically){Text(title,fontSize=16.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f));if(action!=null)TextButton(onClick=onAction){Text(action,fontSize=11.sp)}}}
 @Composable fun Small(text:String,modifier:Modifier=Modifier){Text(text,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=modifier,lineHeight=18.sp)}
@@ -52,15 +54,71 @@ fun dates(t:Trip)=if(t.start.isBlank())"Someday, somewhere" else "${pretty(t.sta
  Column(Modifier.align(Alignment.BottomStart).padding(17.dp)){Text(t.title,fontSize=24.sp,fontWeight=FontWeight.SemiBold,color=ink,maxLines=2);Text(dates(t),fontSize=12.sp,color=ink.copy(alpha=.92f),modifier=Modifier.padding(top=4.dp))}
  if(t.cover?.startsWith("asset:")==true)Text("Sample photo",fontSize=8.sp,color=Color.White,modifier=Modifier.align(Alignment.TopEnd).padding(13.dp))
 }}
-@Composable fun TripRow(t:Trip,click:()->Unit){Row(Modifier.fillMaxWidth().quietClick(onClick=click).padding(vertical=11.dp).testTag("trip-${t.id}"),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),contentAlignment=Alignment.Center){if(t.cover!=null)Picture(t.cover,Modifier.fillMaxSize())else Icon(Icons.Outlined.Luggage,null,tint=MaterialTheme.colorScheme.primary)};Column(Modifier.weight(1f)){Text(t.title,fontSize=14.sp,fontWeight=FontWeight.SemiBold);Small(if(t.start.isBlank())"Wishlist"else dates(t));if(t.legs.isNotEmpty())Small(t.legs.map{it.mode.label}.distinct().joinToString(" · "))};Icon(Icons.Outlined.ChevronRight,null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}}
-@Composable fun Empty(title:String,body:String,action:String?=null,click:()->Unit={}){Column(Modifier.fillMaxWidth().padding(vertical=22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Outlined.Explore,null,Modifier.size(30.dp),tint=MaterialTheme.colorScheme.primary);Text(title,fontSize=20.sp,fontWeight=FontWeight.SemiBold);Small(body);if(action!=null)Button(onClick=click){Text(action)}}}
-@Composable fun Stats(values:List<Pair<String,String>>){Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.SpaceAround){values.forEach{(value,label)->Column(horizontalAlignment=Alignment.CenterHorizontally){Text(value,fontSize=24.sp,fontWeight=FontWeight.SemiBold);Small(label)}}}}
-@Composable fun MonthChart(values:List<Int>){val max=(values.maxOrNull()?:0).coerceAtLeast(1);val colors=listOf(Color(0xFF7BB6AA),Color(0xFF4C9A90),Color(0xFF9BC8BD),Color(0xFFE7997C));Column{Canvas(Modifier.fillMaxWidth().height(126.dp).padding(top=14.dp)){val step=size.width/12;values.forEachIndexed{i,n->val h=size.height*n/max;if(n>0)drawRoundRect(colors[i%4],androidx.compose.ui.geometry.Offset(i*step+step*.15f,size.height-h),androidx.compose.ui.geometry.Size(step*.70f,h),androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))};drawLine(Color.Gray.copy(alpha=.2f),androidx.compose.ui.geometry.Offset(0f,size.height),androidx.compose.ui.geometry.Offset(size.width,size.height))};Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceAround){"JFMAMJJASOND".forEach{Text(it.toString(),fontSize=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(top=7.dp))}}}}
-@Composable fun YearChart(counts:Map<Int,Int>){
+@Composable
+fun TripRow(t: Trip, query: String = "", click: () -> Unit) {
+ JourneyListRow(
+  title = t.title,
+  subtitle = if (t.start.isBlank()) "Wishlist" else dates(t),
+  detail = if (query.isNotBlank() && !t.title.contains(query, true)) t.stops.firstOrNull { it.place.name.contains(query, true) }?.let { "Matched city: ${it.place.name}" }.orEmpty() else "",
+  modes = t.legs.map { it.mode }.distinct(),
+  cover = t.cover,
+  icon = Icons.Outlined.Luggage,
+  modifier = Modifier.testTag("trip-${t.id}"),
+  click = click,
+ )
+}
+
+@Composable
+fun JourneyListRow(
+ title: String,
+ subtitle: String,
+ cover: String?,
+ icon: androidx.compose.ui.graphics.vector.ImageVector,
+ modifier: Modifier = Modifier,
+ detail: String = "",
+ modes: List<Mode> = emptyList(),
+ click: () -> Unit,
+) {
+ Row(modifier.fillMaxWidth().quietClick(onClick = click).padding(vertical = 11.dp),
+  verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+  Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+   contentAlignment = Alignment.Center) {
+   if (cover != null) Picture(cover, Modifier.fillMaxSize())
+   else Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+  }
+  Column(Modifier.weight(1f)) {
+   Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+   if (subtitle.isNotBlank()) Small(subtitle)
+   if (detail.isNotBlank()) Small(detail)
+   if (modes.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { modes.forEach { mode -> Icon(modeIcon(mode), mode.label, Modifier.size(15.dp), tint = modeColor(mode)) } }
+  }
+  Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+ }
+}
+@Composable fun Stats(values:List<Pair<String,String>>, onTap:((String)->Unit)?=null){Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.SpaceAround){values.forEach{(value,label)->Column(Modifier.then(if(onTap==null) Modifier else Modifier.clickable{onTap(label)}.padding(horizontal=10.dp,vertical=5.dp)),horizontalAlignment=Alignment.CenterHorizontally){Text(value,fontSize=24.sp,fontWeight=FontWeight.SemiBold);Small(label)}}}}
+@Composable
+fun MonthChart(values: List<Int>, onMonth: (Int) -> Unit = {}) {
+ val peak = (values.maxOrNull() ?: 0).coerceAtLeast(1)
+ val barColor = MaterialTheme.colorScheme.primary
+ Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+  values.forEachIndexed { i, count ->
+   Column(Modifier.weight(1f).clickable { onMonth(i + 1) }.testTag("trip-month-${i+1}"),
+    horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.height(126.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+     if (count > 0) Box(Modifier.fillMaxWidth(.7f).height((110f * count / peak).dp)
+      .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)).background(barColor))
+    }
+    Text("JFMAMJJASOND"[i].toString(), fontSize = 9.sp, modifier = Modifier.padding(vertical = 7.dp))
+   }
+  }
+ }
+}
+@Composable fun YearChart(counts:Map<Int,Int>,onYear:(Int)->Unit={}){
  if(counts.isEmpty()){Small("Your years of travel will appear here.");return}
  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.Bottom){
   val peak=counts.values.maxOrNull()!!.coerceAtLeast(1)
-  for(year in counts.keys.min()..counts.keys.max()){val n=counts[year]?:0;Column(Modifier.width(42.dp),horizontalAlignment=Alignment.CenterHorizontally){Small("$n");Box(Modifier.height(110.dp).fillMaxWidth(),contentAlignment=Alignment.BottomCenter){if(n>0)Box(Modifier.width(25.dp).height((100f*n/peak).dp).clip(RoundedCornerShape(topStart=6.dp,topEnd=6.dp)).background(MaterialTheme.colorScheme.primary))};Small("$year")}}
+  for(year in counts.keys.min()..counts.keys.max()){val n=counts[year]?:0;Column(Modifier.width(42.dp).clickable{onYear(year)},horizontalAlignment=Alignment.CenterHorizontally){Small("$n");Box(Modifier.height(110.dp).fillMaxWidth(),contentAlignment=Alignment.BottomCenter){if(n>0)Box(Modifier.width(25.dp).height((100f*n/peak).dp).clip(RoundedCornerShape(topStart=6.dp,topEnd=6.dp)).background(MaterialTheme.colorScheme.primary))};Small("$year")}}
  }
 }
-@Composable fun ModeChart(counts:Map<Mode,Int>){val entries=counts.entries.toList();val total=counts.values.sum();if(total==0){Small("Add transport legs to see how you travel.");return};val percentages=Travel.percentages(entries.map{it.value});Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)){Box(Modifier.size(122.dp),contentAlignment=Alignment.Center){Canvas(Modifier.fillMaxSize()){var angle=-90f;entries.forEach{(mode,count)->val sweep=count*360f/total;drawArc(modeColor(mode),angle,sweep,false,style=androidx.compose.ui.graphics.drawscope.Stroke(21.dp.toPx()),topLeft=androidx.compose.ui.geometry.Offset(12.dp.toPx(),12.dp.toPx()),size=androidx.compose.ui.geometry.Size(size.width-24.dp.toPx(),size.height-24.dp.toPx()));angle+=sweep}};Column(horizontalAlignment=Alignment.CenterHorizontally){Text("${entries.size}",fontSize=23.sp,fontWeight=FontWeight.Medium);Small("modes")}};Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){entries.forEachIndexed{i,(mode,_)->Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(8.dp).background(modeColor(mode),CircleShape));Text(mode.label,fontSize=12.sp,modifier=Modifier.weight(1f).padding(start=7.dp));Small("${percentages[i]}%")}}}}}
+@Composable fun ModeChart(counts:Map<Mode,Int>){val entries=counts.entries.sortedByDescending{it.value};val total=counts.values.sum();if(total==0){Small("Add transport legs to see how you travel.");return};val percentages=Travel.percentages(entries.map{it.value});Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)){Box(Modifier.size(122.dp),contentAlignment=Alignment.Center){Canvas(Modifier.fillMaxSize()){var angle=-90f;entries.forEach{(mode,count)->val sweep=count*360f/total;drawArc(modeColor(mode),angle,sweep,false,style=androidx.compose.ui.graphics.drawscope.Stroke(21.dp.toPx()),topLeft=androidx.compose.ui.geometry.Offset(12.dp.toPx(),12.dp.toPx()),size=androidx.compose.ui.geometry.Size(size.width-24.dp.toPx(),size.height-24.dp.toPx()));angle+=sweep}};Column(horizontalAlignment=Alignment.CenterHorizontally){Text("${entries.size}",fontSize=23.sp,fontWeight=FontWeight.Medium);Small("modes")}};Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){entries.forEachIndexed{i,(mode,_)->Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(8.dp).background(modeColor(mode),CircleShape));Text(mode.label,fontSize=12.sp,modifier=Modifier.weight(1f).padding(start=7.dp));Small("${percentages[i]}%")}}}}}
+@Composable fun Empty(title:String,body:String,action:String?=null,click:()->Unit={}){Column(Modifier.fillMaxWidth().padding(vertical=22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Outlined.Explore,null,Modifier.size(30.dp),tint=MaterialTheme.colorScheme.primary);Text(title,fontSize=20.sp,fontWeight=FontWeight.SemiBold);Small(body);if(action!=null)Button(onClick=click){Text(action)}}}

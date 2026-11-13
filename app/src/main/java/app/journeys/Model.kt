@@ -16,7 +16,7 @@ data class Memory(val id:String=uid(),val date:String,val note:String="",val pho
 data class TaskItem(val id:String=uid(),val title:String,val done:Boolean=false)
 data class Trip(val id:String=uid(),val title:String,val kind:TripKind=TripKind.UPCOMING,val start:String="",val end:String="",val companions:String="",val notes:String="",val budget:String="",val currency:String="INR",val cover:String?=null,val coverCredit:String?=null,val coverSource:String?=null,val stops:List<Stop> = emptyList(),val legs:List<Leg> = emptyList(),val memories:List<Memory> = emptyList(),val checklist:List<TaskItem> = emptyList())
 data class HomeBase(val city:String,val from:String)
-data class Prefs(val name:String="",val avatar:String?=null,val theme:String="Solid",val mode:String="System",val accent:String="Teal",val autoCovers:Boolean?=true,val syncGmail:Boolean=true,val syncCalendar:Boolean=true,val syncOnOpen:Boolean=false,val lastSync:Long=0,val syncConnected:Boolean=false,val homeBases:List<HomeBase>?=null)
+data class Prefs(val name:String="",val avatar:String?=null,val theme:String="Solid",val mode:String="System",val accent:String="Teal",val autoCovers:Boolean?=true,val syncGmail:Boolean=true,val syncCalendar:Boolean=true,val syncOnOpen:Boolean=false,val lastSync:Long=0,val syncConnected:Boolean=false,val homeBases:List<HomeBase>?=null,val leaveSettings:LeaveSettings?=null)
 enum class BookingType { FLIGHT, TRAIN, HOTEL, BUS, TRAVEL }
 enum class BookingState { CONFIRMED, CANCELLED }
 data class Booking(val id:String=uid(),val sourceIds:List<String>,val type:BookingType,val provider:String="",val reference:String="",val title:String,val start:String="",val end:String="",val origin:String="",val destination:String="",val note:String="",val state:BookingState=BookingState.CONFIRMED,val updated:Long=0,val tripId:String?=null,val ignored:Boolean=false,val review:Boolean=true)
@@ -30,7 +30,8 @@ object Travel {
   return t.copy(stops=if(roundTrip)listOf(origin,destination,back)else listOf(origin,destination),legs=listOf(Leg(from=origin.id,to=destination.id,mode=mode))+if(roundTrip)listOf(Leg(from=destination.id,to=back.id,mode=mode))else emptyList())
  }
  fun routePlaces(trips:List<Trip>)=trips.flatMap{it.stops}.map{it.place}.distinctBy{placeKey(it)}
- fun insightNights(data:Data,year:Int?,today:LocalDate=LocalDate.now()):Long {
+ fun insightNights(data:Data,year:Int?,today:LocalDate=LocalDate.now()):Long = recordedNights(data,year,today).size.toLong()
+ fun recordedNights(data:Data,year:Int?,today:LocalDate):Set<LocalDate> {
   val homes=data.prefs.homeBases.orEmpty().mapNotNull{home->
    runCatching{date(home.from) to home.city.trim()}.getOrNull()
   }.sortedBy{it.first}
@@ -50,14 +51,15 @@ object Travel {
     day=day.plusDays(1)
    }
   }
-  return recorded.size.toLong()
+  return recorded
  }
  fun date(s:String)=LocalDate.parse(s)
  fun nights(t:Trip):Long=if(t.start.isBlank()||t.end.isBlank())0 else ChronoUnit.DAYS.between(date(t.start),date(t.end)).coerceAtLeast(0)
  fun bucket(t:Trip,today:LocalDate)=if(t.kind==TripKind.UPCOMING && t.end.isNotBlank() && date(t.end)<today)TripKind.PAST else t.kind
  fun daysUntil(t:Trip,today:LocalDate)=if(t.start.isBlank())null else ChronoUnit.DAYS.between(today,date(t.start))
  fun nightsInYear(t:Trip,year:Int):Long {if(t.kind!=TripKind.PAST||t.start.isBlank()||t.end.isBlank())return 0;val a=maxOf(date(t.start),LocalDate.of(year,1,1));val b=minOf(date(t.end),LocalDate.of(year+1,1,1));return ChronoUnit.DAYS.between(a,b).coerceAtLeast(0)}
- fun completed(data:Data,year:Int?=null)=data.trips.filter{it.kind==TripKind.PAST&&(year==null||date(it.start).year==year)}
+ fun homeLog(t: Trip) = t.kind == TripKind.PAST && t.stops.isEmpty() && t.legs.isEmpty() && t.title.contains(" journal · ", ignoreCase = true)
+ fun completed(data:Data,year:Int?=null)=data.trips.filter{it.kind==TripKind.PAST&&!homeLog(it)&&(year==null||date(it.start).year==year)}
  fun visited(data:Data)=data.trips.filter{it.kind==TripKind.PAST}.flatMap{it.stops}.filterNot{it.transit}.map{it.place}.distinctBy{placeKey(it)}
  fun placeKey(p:Place)=listOf(p.name,p.country,p.region).joinToString("|"){it.trim().lowercase()}
  fun km(a:Place,b:Place):Double {val dLat=Math.toRadians(b.lat-a.lat);val dLon=Math.toRadians(b.lon-a.lon);val h=sin(dLat/2).pow(2)+cos(Math.toRadians(a.lat))*cos(Math.toRadians(b.lat))*sin(dLon/2).pow(2);return 6371.0088*2*asin(sqrt(h.coerceIn(0.0,1.0)))}
@@ -97,3 +99,5 @@ fun demo(today:LocalDate):Data {
   Trip(id="demo-wish",title="Japan in spring",kind=TripKind.WISHLIST,notes="Cherry blossoms and quiet train journeys.")
  ))
 }
+
+

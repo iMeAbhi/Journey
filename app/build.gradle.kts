@@ -10,8 +10,8 @@ android {
         applicationId = "app.journeys"
         minSdk = 28
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.2.8"
+        versionCode = 13
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -24,6 +24,8 @@ android {
 val robolectricSdks by configurations.creating
 val robolectricSdk34 by configurations.creating
 dependencies {
+    implementation("org.maplibre.compose:maplibre-compose:0.11.0")
+    implementation("com.patrykandpatrick.vico:compose:2.1.3")
     robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     robolectricSdks("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     robolectricSdks("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
@@ -60,4 +62,5 @@ tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdks").get().asFile.absolutePath)
     maxHeapSize = "1g"
 }
+
 

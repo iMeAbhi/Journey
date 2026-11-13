@@ -19,7 +19,40 @@ import java.time.*
 @Composable fun Form(title:String,error:String,dismiss:()->Unit,saveLabel:String="Save",save:()->Unit,content:@Composable ColumnScope.()->Unit){val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){Surface(Modifier.fillMaxWidth().padding(14.dp).heightIn(max=740.dp),shape=MaterialTheme.shapes.large){Column(Modifier.padding(20.dp).imePadding(),verticalArrangement=Arrangement.spacedBy(12.dp)){Text(title,style=MaterialTheme.typography.titleLarge);Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(11.dp),content=content);if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={focus.clearFocus();keyboard?.hide();dismiss()}){Text("Cancel")};Button(onClick={focus.clearFocus();keyboard?.hide();save()}){Text(saveLabel)}}}}}}
 @Composable fun Field(label:String,value:String,change:(String)->Unit,single:Boolean=true,numeric:Boolean=false){OutlinedTextField(value,change,Modifier.fillMaxWidth().testTag("field-$label"),label={Text(label)},singleLine=single,minLines=if(single)1 else 3,keyboardOptions=KeyboardOptions(keyboardType=if(numeric)KeyboardType.Decimal else KeyboardType.Text))}
 @Composable fun Choices(values:List<String>,selected:String,choose:(String)->Unit){Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){values.forEach{FilterChip(selected==it,{choose(it)},label={Text(it)})}}}
-@Composable fun DateField(label:String,value:String,change:(String)->Unit){var open by remember{mutableStateOf(false)};Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value,change,Modifier.weight(1f).testTag("field-$label"),label={Text(label)},placeholder={Text("YYYY-MM-DD")},singleLine=true);TextButton(onClick={open=true}){Text("Pick")}};if(open){val millis=runCatching{LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()}.getOrNull();val state=rememberDatePickerState(initialSelectedDateMillis=millis);DatePickerDialog(onDismissRequest={open=false},confirmButton={TextButton(onClick={state.selectedDateMillis?.let{change(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString())};open=false}){Text("Use date")}},dismissButton={TextButton(onClick={open=false}){Text("Cancel")}}){DatePicker(state)}}}
+private fun dateMillis(value: String) = runCatching { LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+private fun dateValue(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
+
+@Composable fun DateField(label: String, value: String, change: (String) -> Unit) {
+ var open by remember { mutableStateOf(false) }
+ OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag("field-$label")) {
+  Text("$label · ${if (value.isBlank()) "Choose date" else pretty(value, "d MMM yyyy")}")
+ }
+ if (open) {
+  val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis(value))
+  DatePickerDialog(onDismissRequest = { open = false },
+   confirmButton = { TextButton(enabled = state.selectedDateMillis != null, onClick = {
+    state.selectedDateMillis?.let { change(dateValue(it)) }; open = false
+   }) { Text("Use date") } }, dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } }) { DatePicker(state) }
+ }
+}
+
+@Composable private fun TripDates(start: String, end: String, save: (String, String) -> Unit) {
+ var open by remember { mutableStateOf(false) }
+ OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag("trip-date-range")) {
+  Text(if (start.isBlank() || end.isBlank()) "Choose travel dates" else "${pretty(start, "d MMM yyyy")} – ${pretty(end, "d MMM yyyy")}")
+ }
+ if (open) {
+  val state = rememberDateRangePickerState(initialSelectedStartDateMillis = dateMillis(start), initialSelectedEndDateMillis = dateMillis(end))
+  DatePickerDialog(onDismissRequest = { open = false }, confirmButton = {
+   TextButton(enabled = state.selectedStartDateMillis != null, onClick = {
+    state.selectedStartDateMillis?.let { first -> save(dateValue(first), dateValue(state.selectedEndDateMillis ?: first)) }
+    open = false
+   }) { Text("Use dates") }
+  }, dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } }) {
+   DateRangePicker(state, modifier = Modifier.weight(1f))
+  }
+ }
+}
 @Composable fun TripForm(existing:Trip?,today:LocalDate,dismiss:()->Unit,save:(Trip)->Unit){
  var from by remember{mutableStateOf<Place?>(null)};var to by remember{mutableStateOf<Place?>(null)}
  var fromQuery by rememberSaveable{mutableStateOf("")};var toQuery by rememberSaveable{mutableStateOf("")}
@@ -28,7 +61,7 @@ import java.time.*
  Form(if(existing==null)"A new journey"else"Edit trip",error,dismiss,"Save trip",save={var t=(existing ?: Trip(title=name)).copy(title=name.trim(),kind=kind,start=if(kind==TripKind.WISHLIST)""else start,end=if(kind==TripKind.WISHLIST)""else end,companions=companions.trim(),notes=note.trim(),budget=budget.trim(),currency=currency.trim().uppercase().ifBlank{"INR"});if(existing==null&&(fromQuery.isNotBlank()||toQuery.isNotBlank())){val a=from;val b=to;if(a==null||b==null){error="Select both From and To from the city results";return@Form};if(Travel.placeKey(a)==Travel.placeKey(b)){error="Choose different departure and destination places";return@Form};t=Travel.initialRoute(t,a,b,routeMode,roundTrip)};val issue=Travel.issue(t,today);if(issue==null)save(t)else error=issue}){
   Field("Trip name",name,{name=it.take(200)});Choices(listOf("Upcoming","Past","Wishlist"),when(kind){TripKind.UPCOMING->"Upcoming";TripKind.PAST->"Past";else->"Wishlist"}){kind=when(it){"Past"->TripKind.PAST;"Wishlist"->TripKind.WISHLIST;else->TripKind.UPCOMING}}
   if(existing==null){CityPicker("From",fromQuery,from,{fromQuery=it;from=null}){from=it;fromQuery=it.name};CityPicker("To",toQuery,to,{toQuery=it;to=null}){to=it;toQuery=it.name};Choices(Mode.entries.map{it.label},routeMode.label){label->routeMode=Mode.entries.first{it.label==label}};Row(verticalAlignment=Alignment.CenterVertically){Switch(roundTrip,{roundTrip=it},Modifier.testTag("round-trip"));Text("Include return journey",Modifier.padding(start=10.dp))};Small("Your departure point appears on the route, without counting as a new visit. Add any connections or extra stops after saving.")}
-  if(kind!=TripKind.WISHLIST){DateField("Departure",start,{start=it});DateField("Return",end,{end=it})};Field("Travelling with",companions,{companions=it.take(200)});Field("Notes",note,{note=it.take(20000)},false);Field("Budget (optional)",budget,{budget=it},numeric=true);Field("Currency",currency,{currency=it.take(3)})
+  if(kind!=TripKind.WISHLIST){TripDates(start,end){first,last->start=first;end=last}};Field("Travelling with",companions,{companions=it.take(200)});Field("Notes",note,{note=it.take(20000)},false);Field("Budget (optional)",budget,{budget=it},numeric=true);Field("Currency",currency,{currency=it.take(3)})
  }
 }
 @Composable fun CityPicker(label:String,query:String,selected:Place?,change:(String)->Unit,choose:(Place)->Unit){
@@ -50,7 +83,7 @@ import java.time.*
 @Composable fun LegForm(trip:Trip,existing:Leg?,dismiss:()->Unit,save:(Leg)->Unit){var from by rememberSaveable{mutableStateOf(existing?.from ?: trip.stops.firstOrNull()?.id.orEmpty())};var to by rememberSaveable{mutableStateOf(existing?.to ?: trip.stops.getOrNull(1)?.id.orEmpty())};var mode by rememberSaveable{mutableStateOf(existing?.mode ?: Mode.TRAIN)};var km by rememberSaveable{mutableStateOf(existing?.km?.toString().orEmpty())};var error by remember{mutableStateOf("")};Form(if(existing==null)"Add a journey leg"else"Edit journey leg",error,dismiss,"Save leg",save={val actual=km.toDoubleOrNull();if(from.isBlank()||to.isBlank()||from==to)error="Choose two different stops"else if(km.isNotBlank()&&(actual==null||!actual.isFinite()||actual<0))error="Enter a valid distance or leave it empty"else save((existing ?: Leg(from=from,to=to)).copy(from=from,to=to,mode=mode,km=actual))}){StopChoice("From",trip.stops,from){from=it};StopChoice("To",trip.stops,to){to=it};Choices(Mode.entries.map{it.label},mode.label){label->mode=Mode.entries.first{it.label==label}};Field("Actual distance in km (optional)",km,{km=it},numeric=true);Small("Without an actual distance, Insights uses a labelled straight-line estimate, not road or rail distance.")}}
 @Composable fun MemoryForm(trip:Trip,existing:Memory?,today:LocalDate,dismiss:()->Unit,save:(Memory)->Unit){var date by rememberSaveable{mutableStateOf(existing?.date ?: trip.start.ifBlank{today.toString()})};var note by rememberSaveable{mutableStateOf(existing?.let(::journalNote).orEmpty())};var error by remember{mutableStateOf("")};Form(if(existing==null)"A travel memory"else"Edit memory",error,dismiss,"Save memory",save={val d=runCatching{LocalDate.parse(date)}.getOrNull();if(d==null)error="Choose a valid date"else if(note.isBlank()&&existing?.photo==null&&existing?.sourceId==null)error="Write a note for this memory"else save((existing ?: Memory(date=date)).copy(date=date,note=note.trim()))}){DateField("Memory date",date,{date=it});Field("What will you remember?",note,{note=it.take(20000)},false);Small("Add a photo from the memory's camera button after saving.")}}
 @Composable fun BookingReview(booking:Booking,data:Data,today:LocalDate,dismiss:()->Unit,save:(Booking,String?,Trip?)->Unit) {
- var title by rememberSaveable {mutableStateOf(booking.title)}
+ var title by rememberSaveable {mutableStateOf(booking.title.substringBefore(" · final status needed").substringBefore(" · passenger check needed"))}
  var start by rememberSaveable {mutableStateOf(booking.start)}
  var end by rememberSaveable {mutableStateOf(booking.end.ifBlank{booking.start})}
  var destination by rememberSaveable {mutableStateOf(booking.destination)}
@@ -88,7 +121,7 @@ import java.time.*
    if(issue!=null) error=issue else save(b,trip.id,trip)
   }
  }) {
-  Small("${booking.type.name.lowercase().replaceFirstChar{it.uppercase()}} · ${booking.sourceIds.map{it.substringBefore(':')}.distinct().joinToString(" + ")}")
+  Small("${booking.type.name.lowercase().replaceFirstChar{it.uppercase()}}")
   if(booking.reference.isNotBlank()) {
    Small("Booking reference: ${booking.reference}")
   }

@@ -60,7 +60,7 @@ internal fun journalPlaceName(point:JournalPoint,city:String?):String {
   ?: "Along the route"
 }
 
-@Composable internal fun JournalPlaces(memory:Memory){
+@Composable internal fun JournalPlaces(memory:Memory, onMap:((JournalPoint)->Unit)?=null){
  val points=memory.points.orEmpty()
  if(points.isEmpty())return
  val groups=remember(points,memory.city){points.groupBy{journalPlaceName(it,memory.city)}}
@@ -74,7 +74,7 @@ internal fun journalPlaceName(point:JournalPoint,city:String?):String {
     Text(name,style=MaterialTheme.typography.bodyMedium)
     Small(if(group.size==1) journalPointDetail(point) else "${group.size} location pins")
    }
-   if(group.size==1)TextButton(onClick={runCatching{uri.openUri(journalMapLink(point))}}){Text("Map")}
+   if(group.size==1)TextButton(onClick={if(onMap!=null)onMap(point)else runCatching{uri.openUri(journalMapLink(point))}}){Text("Map")}
   }
  }
  if(groups.any{it.value.size>1}){
@@ -83,7 +83,7 @@ internal fun journalPlaceName(point:JournalPoint,city:String?):String {
    group.forEach{point->
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
      Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.bodyMedium);Small(journalPointDetail(point))}
-     TextButton(onClick={runCatching{uri.openUri(journalMapLink(point))}}){Text("Map")}
+     TextButton(onClick={if(onMap!=null)onMap(point)else runCatching{uri.openUri(journalMapLink(point))}}){Text("Map")}
     }
    }
   }

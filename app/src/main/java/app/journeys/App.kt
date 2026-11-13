@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 package app.journeys
 
 import androidx.activity.compose.BackHandler
@@ -22,56 +22,105 @@ import java.time.*
 import kotlin.math.roundToInt
 
 @Composable fun JourneysApp(data:Data,change:(Data)->Unit,today:LocalDate=LocalDate.now(),covers:(String?)->Unit={},photo:(String,Boolean)->Unit={_,_->},sync:()->Unit={},disconnect:()->Unit={},busy:Boolean=false,message:String="",clearMessage:()->Unit={},export:()->Unit={},restore:()->Unit={}){
+ var insightDetail by remember { mutableStateOf<InsightDetail?>(null) }
+ val context = LocalContext.current
+ val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+ var bookingOrigin by rememberSaveable { mutableStateOf("Home") }
+ var previewTripId by rememberSaveable { mutableStateOf<String?>(null) }
+ var exploreView by rememberSaveable { mutableStateOf("List") }
+ var coverageOpen by rememberSaveable { mutableStateOf(false) }
+ var detailTab by rememberSaveable { mutableStateOf("Timeline") }
+ var journalMap by remember { mutableStateOf<JournalPoint?>(null) }
+ var journalPin by remember{mutableStateOf<Triple<Trip,Memory,JournalPoint>?>(null)}
+ var homeOnly by rememberSaveable { mutableStateOf(false) }
+ var cityMenu by remember { mutableStateOf(false) }
  var journalCity by rememberSaveable{mutableStateOf("All cities")}
  var insightScope by rememberSaveable{mutableStateOf("All time")}
- var page by rememberSaveable{mutableStateOf("Trips")};var selected by rememberSaveable{mutableStateOf<String?>(null)};var tripTab by rememberSaveable{mutableStateOf("Upcoming")};var mapTab by rememberSaveable{mutableStateOf("Visited")};var search by rememberSaveable{mutableStateOf("")};var year by rememberSaveable{mutableIntStateOf(today.year)}
+ var page by rememberSaveable{mutableStateOf("Home")};var selected by rememberSaveable{mutableStateOf<String?>(null)};var tripTab by rememberSaveable{mutableStateOf("Upcoming")};var search by rememberSaveable{mutableStateOf("")};var year by rememberSaveable{mutableIntStateOf(today.year)}
  var form by rememberSaveable{mutableStateOf("")};var editId by rememberSaveable{mutableStateOf<String?>(null)};var confirm by remember{mutableStateOf("")};var photoSheet by remember{mutableStateOf<String?>(null)};var placeSheet by remember{mutableStateOf<Place?>(null)};var bookingId by rememberSaveable{mutableStateOf<String?>(null)}
 
  var name by remember(data.prefs.name){mutableStateOf(data.prefs.name)};var task by remember(selected){mutableStateOf("")};var menu by remember{mutableStateOf(false)}
- val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,mapTab){LazyListState()}
+ val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,detailTab){LazyListState()}
  LaunchedEffect(message){if(message.isNotBlank()){snack.showSnackbar(message,withDismissAction=true);clearMessage()}}
  LaunchedEffect(search){list.scrollToItem(0)}
  LaunchedEffect(data.trips){if(journalCity!="All cities"&&data.trips.none{t->t.memories.any{it.city==journalCity}})journalCity="All cities"}
- fun navigate(p:String){focus.clearFocus();keyboard?.hide();page=p;selected=null;search=""}
- fun open(t:Trip){focus.clearFocus();keyboard?.hide();selected=t.id}
+ val tripCounts = remember(data.trips, today) {
+  data.trips.filterNot(Travel::homeLog).groupingBy {
+   when(Travel.bucket(it,today)) { TripKind.PAST -> "Past"; TripKind.WISHLIST -> "Wishlist"; else -> "Upcoming" }
+  }.eachCount().let { counts -> listOf("Upcoming","Past","Wishlist").associateWith { counts[it] ?: 0 } }
+ }
+ fun navigate(p:String){if(p=="Bookings")bookingOrigin=page;focus.clearFocus();keyboard?.hide();page=p;selected=null;search="";coverageOpen=false}
+ fun open(t:Trip){focus.clearFocus();keyboard?.hide();detailTab="Timeline";selected=t.id}
  fun save(t:Trip){change(data.copy(trips=if(data.trips.any{it.id==t.id})data.trips.map{if(it.id==t.id)t else it}else data.trips+t))}
  fun prefs(p:Prefs){focus.clearFocus();keyboard?.hide();change(data.copy(prefs=p))}
  fun choosePhoto(target:String){focus.clearFocus();keyboard?.hide();photoSheet=target}
- BackHandler(selected!=null||page!="Trips"){if(selected!=null)selected=null else navigate("Trips")}
+ BackHandler(selected!=null||page!="Home"){if(selected!=null)selected=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings")navigate(bookingOrigin) else navigate("Home")}
  Box(Modifier.fillMaxSize()){
   Background()
   Scaffold(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onBackground,snackbarHost={SnackbarHost(snack)},bottomBar={if(trip==null&&page!="Bookings")Box(Modifier.navigationBarsPadding().padding(horizontal=12.dp,vertical=6.dp)){Panel(Modifier.fillMaxWidth()){
-   Row(Modifier.fillMaxWidth().padding(vertical=8.dp)){listOf("Map","Trips","Journal","Insights","Profile").forEach{tab->Column(Modifier.weight(1f).quietClick{navigate(tab)}.testTag("nav-$tab").padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){Icon(when(tab){"Map"->Icons.Outlined.Place;"Trips"->Icons.Outlined.Luggage;"Journal"->Icons.Outlined.MenuBook;"Insights"->Icons.Outlined.BarChart;else->Icons.Outlined.PersonOutline},null,Modifier.size(22.dp),tint=if(page==tab)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant);Text(tab,fontSize=10.sp,color=if(page==tab)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}}}
-  }}}){padding->
-   LazyColumn(state=list,modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=10.dp,bottom=35.dp)){
+   Row(Modifier.fillMaxWidth().padding(vertical=8.dp)){listOf("Home","Explore","Journal","Insights").forEach{tab->Column(Modifier.weight(1f).quietClick{navigate(tab)}.testTag("nav-$tab").padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){Icon(when(tab){"Home"->Icons.Outlined.Home;"Explore"->Icons.Outlined.Explore;"Trips"->Icons.Outlined.Luggage;"Journal"->Icons.Outlined.MenuBook;"Insights"->Icons.Outlined.BarChart;else->Icons.Outlined.PersonOutline},null,Modifier.size(22.dp),tint=if(page==tab)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant);Text(tab,fontSize=10.sp,color=if(page==tab)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)}}}
+  }}} ,floatingActionButton={if(!coverageOpen && trip==null && (page=="Home" && search.isBlank() || page=="Explore" && exploreView=="List"))FloatingActionButton(onClick={form="trip"}){Icon(Icons.Outlined.Add,"Add trip")}}){padding->
+   if (coverageOpen && trip == null) {
+    IndiaCoverage(data.trips, Modifier.fillMaxSize().padding(padding), { coverageOpen = false }) { region, trips ->
+     insightDetail = InsightDetail(region, trips = trips)
+    }
+   } else if (page == "Explore" && exploreView == "Map" && trip == null) {
+    val kind = when (tripTab) {
+     "Upcoming" -> TripKind.UPCOMING
+     "Wishlist" -> TripKind.WISHLIST
+     else -> TripKind.PAST
+    }
+    val shown = data.trips.filter { Travel.bucket(it,today) == kind && !Travel.homeLog(it) }
+    val places = shown.flatMap { it.stops }.filterNot { it.transit }.map { it.place }.distinctBy(Travel::placeKey)
+    Column(Modifier.fillMaxSize().padding(padding)) {
+     Column(Modifier.padding(horizontal = 18.dp)) {
+      Heading("Explore",data.prefs) { navigate("Profile") }
+      ExploreViewSwitch(exploreView) { exploreView = it }
+      ExplorePills(listOf("Upcoming", "Past", "Wishlist"), tripTab, tripCounts) { tripTab = it }
+     }
+     Box(Modifier.weight(1f).fillMaxWidth()) {
+      TravelMap(shown, Modifier.fillMaxSize(), expanded = true,
+       onJournal = { t, m, p -> journalPin = Triple(t, m, p) }) { place ->
+        previewTripId = shown.filter { t -> t.stops.any { Travel.placeKey(it.place) == Travel.placeKey(place) } }
+         .maxByOrNull { it.start }?.id
+       }
+     }
+     val picked = shown.firstOrNull { it.id == previewTripId }
+     val preview = picked ?: shown.maxByOrNull { it.start }
+     val covered = Travel.visited(data).filter { it.country.equals("India", true) }.mapNotNull { indiaRegion(it.region) }.toSet()
+     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      preview?.let { trip ->
+       Card(onClick = { open(trip) }, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { Small(if (picked != null) "Selected on map" else if (kind == TripKind.UPCOMING) "Upcoming journey" else if (kind == TripKind.WISHLIST) "From your wishlist" else "Most recent trip"); TripRow(trip) { open(trip) } }
+       }
+      }
+      Card(onClick = { coverageOpen = true }, modifier = Modifier.fillMaxWidth()) {
+       Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Outlined.Public, null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) { Text("India coverage", fontWeight = FontWeight.SemiBold); Small("${covered.size} of 36 states and union territories") }
+        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape) {
+         Text("${covered.size * 100 / 36}%", Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        }
+        Icon(Icons.Outlined.ChevronRight, null)
+       }
+      }
+     }
+     Stats(listOf("${places.size}" to "cities", "${places.map { it.country }.distinct().size}" to "countries", "${shown.size}" to "trips")) {
+      insightDetail = insightBreakdown(it, shown)
+     }
+    }
+   } else    LazyColumn(state=list,modifier=Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal=18.dp).testTag("main-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=10.dp,bottom=if(page in listOf("Home","Explore")&&trip==null)92.dp else 35.dp)){
     if(trip!=null){
-     item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick={selected=null}){Icon(Icons.Outlined.ChevronLeft,null);Text("Back")};Spacer(Modifier.weight(1f));TextButton(onClick={form="trip"}){Text("Edit trip")};Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Trip options")};DropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Change cover")},onClick={menu=false;choosePhoto("cover:${trip.id}")});if(trip.cover!=null)DropdownMenuItem(text={Text("Remove cover")},onClick={menu=false;save(trip.copy(cover=null))});DropdownMenuItem(text={Text("Delete trip",color=MaterialTheme.colorScheme.error)},onClick={menu=false;confirm="trip"})}}}}
+     item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Spacer(Modifier.weight(1f));TextButton(onClick={form="trip"}){Text("Edit trip")};Box{IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreHoriz,"Trip options")};DropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Change cover")},onClick={menu=false;choosePhoto("cover:${trip.id}")});if(trip.cover!=null)DropdownMenuItem(text={Text("Remove cover")},onClick={menu=false;save(trip.copy(cover=null))});DropdownMenuItem(text={Text("Delete trip",color=MaterialTheme.colorScheme.error)},onClick={menu=false;confirm="trip"})}}}}
      item{TripHero(trip,today){choosePhoto("cover:${trip.id}")}}
      if(trip.kind==TripKind.UPCOMING&&trip.end<today.toString())item{Small("These dates have passed. Edit the trip and mark it Past when you confirm you travelled.")}
      if(trip.companions.isNotBlank())item{Small("Travelling with ${trip.companions}")}
-     if(!trip.coverCredit.isNullOrBlank())item{val uri=LocalUriHandler.current;Small("Photo: ${trip.coverCredit} · cropped to fit");trip.coverSource?.let{source->TextButton(onClick={runCatching{uri.openUri(source)}}){Text("Photo source & license")}}}
+     
      if(trip.cover==null)item{TextButton(onClick={covers(trip.id)}){Text("Find destination photo")}}
 
      if(trip.budget.isNotBlank())item{Panel(Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.AccountBalanceWallet,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(10.dp));Column{Text("${trip.currency} ${trip.budget}",fontSize=18.sp,fontWeight=FontWeight.Medium);Small("Planned budget")}}}}
-     item{Section("Tickets","Add ticket"){form="ticket"}}
-     val tickets=data.bookings.filter{it.tripId==trip.id&&!it.ignored&&it.type!=BookingType.HOTEL}
-     val souvenirs=souvenirTickets(trip,tickets)
-     items(souvenirs){ticket->SouvenirCard(ticket,trip)}
-     val ticketNotes=trip.memories.filter{m->
-      (m.sourceId?.startsWith("gmail-")==true||m.sourceId?.startsWith("goa-route-milestone:")==true) &&
-       ticketMode(m.note)!=null && tickets.none{it.start==m.date&&it.type.name.equals(ticketMode(m.note),true)}
-     }
-     if(souvenirs.isEmpty()&&tickets.isEmpty()&&ticketNotes.isEmpty())item{Small("Add a route leg to generate a souvenir ticket, or add a ticket yourself.")}
-     items(tickets.sortedBy{it.start},key={"ticket:${it.id}"}){b->
-      val mode=when(b.type){BookingType.FLIGHT->"Flight";BookingType.TRAIN->"Train";BookingType.BUS->"Bus";else->if(b.sourceIds.any{it.startsWith("manual:")})"Car" else "Travel"}
-      val source=when{b.state==BookingState.CANCELLED->"Cancelled booking";b.sourceIds.any{it.startsWith("manual:")}->"Added manually";else->"Booking record"}
-      TicketCard(mode,b.title,b.start,listOf(b.provider,b.reference).filter{it.isNotBlank()}.joinToString(" · "),source,b.sourceIds.firstOrNull{it.startsWith("gmail:")}?.substringAfterLast(':')){bookingId=b.id}
-     }
-     items(ticketNotes.sortedBy{it.date},key={"ticket-note:${it.id}"}){m->
-      TicketCard(ticketMode(m.note).orEmpty(),m.note,m.date,"","Email summary",m.ticketEmailId)
-     }
-     item{Section("Trip timeline","Add memory"){editId=null;form="memory"}}
-     val datedMemories=trip.memories.filterNot{it.sourceId?.startsWith("trip-summary:")==true&&journalNote(it).isBlank()&&it.photo==null}
+     val datedMemories=trip.memories.distinctBy { Triple(it.date, it.city, if (it.points.isNullOrEmpty() && it.photo == null) journalNote(it).lowercase().trim().ifBlank { it.id } else it.id) }.filterNot{it.sourceId?.startsWith("trip-summary:")==true&&journalNote(it).isBlank()&&it.photo==null}
      val days=datedMemories.groupBy{it.date}.toSortedMap()
      item{
       val context=androidx.compose.ui.platform.LocalContext.current
@@ -97,6 +146,28 @@ import kotlin.math.roundToInt
        context.startActivity(android.content.Intent.createChooser(send,"Share journey"))
       }){Text("Share journey")}
      }
+     item { Tabs(listOf("Timeline", "Tickets", "Photos", "Map"), detailTab) { detailTab = it } }
+     if (detailTab == "Tickets") {
+     item{Section("Tickets","Add ticket"){form="ticket"}}
+     val tickets=data.bookings.filter{it.tripId==trip.id&&!it.ignored&&it.type!=BookingType.HOTEL}
+     val souvenirs=souvenirTickets(trip,tickets)
+     items(souvenirs){ticket->SouvenirCard(ticket,trip)}
+     val ticketNotes=trip.memories.filter{m->
+      (m.sourceId?.startsWith("gmail-")==true||m.sourceId?.startsWith("goa-route-milestone:")==true) &&
+       ticketMode(m.note)!=null && tickets.none{it.start==m.date&&it.type.name.equals(ticketMode(m.note),true)}
+     }
+     if(souvenirs.isEmpty()&&tickets.isEmpty()&&ticketNotes.isEmpty())item{Small("Add a route leg to generate a souvenir ticket, or add a ticket yourself.")}
+     items(tickets.sortedBy{it.start},key={"ticket:${it.id}"}){b->
+      val mode=when(b.type){BookingType.FLIGHT->"Flight";BookingType.TRAIN->"Train";BookingType.BUS->"Bus";else->if(b.sourceIds.any{it.startsWith("manual:")})"Car" else "Travel"}
+      val source=when{b.state==BookingState.CANCELLED->"Cancelled booking";b.sourceIds.any{it.startsWith("manual:")}->"Added manually";else->"Booking record"}
+      TicketCard(mode,b.title,b.start,listOf(b.provider,b.reference).filter{it.isNotBlank()}.joinToString(" · "),source,b.sourceIds.firstOrNull{it.startsWith("gmail:")}?.substringAfterLast(':')){bookingId=b.id}
+     }
+     items(ticketNotes.sortedBy{it.date},key={"ticket-note:${it.id}"}){m->
+      TicketCard(ticketMode(m.note).orEmpty(),m.note,m.date,"","Email summary",m.ticketEmailId)
+     }
+     }
+     if (detailTab == "Timeline") {
+     item{Section("Trip timeline","Add memory"){editId=null;form="memory"}}
      if(days.isEmpty())item{Small("Add a dated memory to start your trip timeline.")}
      days.forEach{(date,memories)->
       item(key="trip-day:$date"){Text(pretty(date,"d MMMM yyyy"),style=MaterialTheme.typography.titleMedium)}
@@ -105,78 +176,156 @@ import kotlin.math.roundToInt
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
          m.city?.let{Small(it)}
          journalNote(m).takeIf{it.isNotBlank()}?.let{Text(it,fontSize=15.sp)}
-         JournalPlaces(m)
+         JournalPlaces(m) { journalMap = it }
          if(m.photo!=null)Picture(m.photo,Modifier.fillMaxWidth().height(185.dp).quietClick{choosePhoto("memory:${trip.id}:${m.id}")})
          if(m.sourceId?.startsWith("gmail-timeline:")==true)Small("Visit time unavailable")
-         Row{
-          TextButton(onClick={editId=m.id;form="memory"}){Text("Edit memory")}
-          IconButton(onClick={choosePhoto("memory:${trip.id}:${m.id}")}){Icon(Icons.Outlined.AddPhotoAlternate,"Memory photo")}
-          IconButton(onClick={editId=m.id;confirm="memory"}){Icon(Icons.Outlined.DeleteOutline,"Delete memory")}
+         Box(Modifier.align(Alignment.End)) {
+          var actions by remember { mutableStateOf(false) }
+          IconButton(onClick = { actions = true }) { Icon(Icons.Outlined.MoreHoriz, "Memory options") }
+          DropdownMenu(actions, { actions = false }) {
+           DropdownMenuItem(text = { Text("Edit memory") }, onClick = { actions = false; editId = m.id; form = "memory" })
+           DropdownMenuItem(text = { Text("Add or change photo") }, onClick = { actions = false; choosePhoto("memory:${trip.id}:${m.id}") })
+           DropdownMenuItem(text = { Text("Delete memory") }, onClick = { actions = false; editId = m.id; confirm = "memory" })
+          }
          }
         }
        }
       }
      }
-     if(trip.notes.isNotBlank())item{Text(trip.notes,fontSize=14.sp,lineHeight=21.sp)}
+     if(trip.notes.isNotBlank() || !trip.coverCredit.isNullOrBlank()) item {
+      var details by rememberSaveable(trip.id) { mutableStateOf(false) }
+      Section("Details", if (details) "Hide" else "Show") { details = !details }
+      if(details) {
+       if(trip.notes.isNotBlank()) Text(trip.notes,fontSize=14.sp,lineHeight=21.sp)
+       trip.coverCredit?.let { Small("Cover photo: $it") }
+       val uri = LocalUriHandler.current
+       trip.coverSource?.let { source -> TextButton(onClick={runCatching{uri.openUri(source)}}){Text("Photo source & license")} }
+      }
+     }
+     val overlapping = data.trips.filter { other ->
+      other.id != trip.id && !Travel.homeLog(other) && other.kind != TripKind.WISHLIST &&
+       trip.start.isNotBlank() && other.start.isNotBlank() && trip.start <= other.end && other.start <= trip.end
+     }
+     if(overlapping.isNotEmpty()) item {
+      Small("Dates overlap with ${overlapping.joinToString { it.title }}")
+     }
+     }
+     if (detailTab == "Photos") {
+      item { Section("Photos", "Change cover") { choosePhoto("cover:${trip.id}") } }
+      val photos = trip.memories.filter { it.photo != null }
+      if (photos.isEmpty() && trip.cover == null) item { Small("Add a photo to a memory to see it here.") }
+      if (trip.cover != null) item { Picture(trip.cover, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp))) }
+      items(photos, key = { it.id }) { memory ->
+       Column { Picture(memory.photo, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).quietClick { choosePhoto("memory:${trip.id}:${memory.id}") }); Small(pretty(memory.date, "d MMM yyyy")) }
+      }
+     }
+     if (detailTab == "Map") {
      item{Section("Your route","Add stop"){editId=null;form="stop"}}
      if(trip.stops.isEmpty())item{Small("Add cities or custom places. Transit stops won't count as visits.")}
-     if(trip.stops.isNotEmpty())item{TravelMap(listOf(trip),Modifier.heightIn(max=260.dp)){placeSheet=it};Small("Route lines connect stops; they are not road or rail navigation.")}
+     if(trip.stops.isNotEmpty())item{TravelMap(listOf(trip),Modifier.heightIn(max=260.dp),onJournal={t,m,p->journalPin=Triple(t,m,p)}){placeSheet=it};Small("Route lines connect stops; they are not road or rail navigation.")}
      itemsIndexed(trip.stops,key={_,s->s.id}){i,s->Column{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("${i+1}",fontSize=12.sp,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(end=12.dp));Column(Modifier.weight(1f)){Text(s.place.name,fontSize=14.sp,fontWeight=FontWeight.SemiBold);Small(listOf(s.place.region,s.place.country,if(s.transit)"Transit only"else"").filter{it.isNotBlank()}.joinToString(" · "))};IconButton(onClick={editId=s.id;form="stop"}){Icon(Icons.Outlined.Edit,"Edit stop",Modifier.size(18.dp))};IconButton(onClick={editId=s.id;confirm="stop"}){Icon(Icons.Outlined.Close,"Remove stop",Modifier.size(18.dp))}};if(s.note.isNotBlank())Small(s.note);Divider()}}
      item{Section("Getting there","Add leg"){editId=null;form="leg"}}
      if(trip.stops.size<2)item{Small("Add at least two stops to record flight, train, road or other journeys.")}
      items(trip.legs,key={it.id}){leg->Row(Modifier.fillMaxWidth().quietClick{editId=leg.id;form="leg"}.padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically){Icon(modeIcon(leg.mode),null,tint=modeColor(leg.mode),modifier=Modifier.size(23.dp));Column(Modifier.weight(1f).padding(start=12.dp)){Text("${trip.stops.find{it.id==leg.from}?.place?.name} → ${trip.stops.find{it.id==leg.to}?.place?.name}",fontSize=13.sp);Small("${leg.mode.label} · ${Travel.legKm(trip,leg).roundToInt()} km${if(leg.km==null)" straight-line estimate"else" recorded"}")};IconButton(onClick={editId=leg.id;confirm="leg"}){Icon(Icons.Outlined.Close,"Remove leg",Modifier.size(17.dp))}}}
+     }
+     if (detailTab == "Timeline") {
      item{Section("Packing & to-dos");Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(task,{task=it.take(200)},Modifier.weight(1f).testTag("task-input"),placeholder={Text("Something to remember",fontSize=12.sp)},singleLine=true);IconButton(onClick={if(task.isNotBlank()){save(trip.copy(checklist=trip.checklist+TaskItem(title=task.trim())));task="";focus.clearFocus()}}){Icon(Icons.Outlined.Add,"Add task")}}}
      items(trip.checklist,key={it.id}){item->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Checkbox(item.done,{done->save(trip.copy(checklist=trip.checklist.map{if(it.id==item.id)it.copy(done=done)else it}))});Text(item.title,fontSize=13.sp,modifier=Modifier.weight(1f));IconButton(onClick={save(trip.copy(checklist=trip.checklist.filterNot{it.id==item.id}))}){Icon(Icons.Outlined.Close,"Remove task",Modifier.size(16.dp))}}}
      val linked=data.bookings.filter{it.tripId==trip.id&&!it.ignored&&it.type==BookingType.HOTEL}
      if(linked.isNotEmpty())item{Section("Bookings");linked.forEach{b->BookingRow(b){bookingId=b.id}}}
+     }
     }else when(page){
-     "Trips"->{
-      item{Heading("Trips",data.prefs,add={form="trip"}){navigate("Profile")}}
+     "Home" -> {
+      item { Heading("Journey", data.prefs, "Your travel dashboard") { navigate("Profile") } }
+      item { OutlinedTextField(search,{search=it},Modifier.fillMaxWidth(),label={Text("Search trips, cities or booking references")},singleLine=true) }
+      val query=search.trim()
+      if(query.isNotEmpty()) {
+       val matches=data.trips.filter { t -> !Travel.homeLog(t) && (t.title.contains(query,true) ||
+        t.stops.any { it.place.name.contains(query,true) }) }.sortedByDescending { it.start }
+       val bookings=data.bookings.filter { b -> !b.ignored && b.reference.contains(query,true) }.sortedByDescending { it.start }
+       if(matches.isEmpty() && bookings.isEmpty()) item { Small("No trips, cities or bookings match.") }
+       items(matches, key={it.id}) { t -> TripRow(t, query=query){open(t)} }
+       items(bookings, key={"home-booking:${it.id}"}) { b -> BookingRow(b){bookingId=b.id} }
+      } else {
+      val next = data.trips.filter { Travel.bucket(it,today)==TripKind.UPCOMING && it.start.isNotBlank() }.minByOrNull { it.start }
+      if(next!=null) {
+       item { Section("Next trip"); TripHero(next,today) { open(next) } }
+      } else item { Empty("Your next trip starts here","Add a trip or find dates that use less leave.","Add trip"){form="trip"} }
+      val pending = data.bookings.count { it.review && !it.ignored }
+      if(pending>0) item {
+       Section("Needs attention")
+       JourneyListRow("Review bookings", "$pending ready for review", null, Icons.Outlined.Inbox) { navigate("Bookings") }
+      }
+      item { Section("Shortcuts") }
+      item { JourneyListRow("Plan time off", "Find dates around weekends and holidays", null, Icons.Outlined.DateRange) { navigate("Planner") } }
+      item { JourneyListRow("Home history", "Manage the places you call home", null, Icons.Outlined.Home) { form = "homes" } }
+      }
+     }
+     "Explore"->{
+      item{Heading("Explore",data.prefs){navigate("Profile")}}
+      val lastEnd = Travel.completed(data).filter { it.stops.isNotEmpty() && it.end <= today.toString() }.maxOfOrNull { it.end }
+      if (lastEnd != null) {
+       val days = java.time.temporal.ChronoUnit.DAYS.between(Travel.date(lastEnd), today)
+       if (days > 90) item { Card(onClick = { navigate("Planner") }, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) { Text("Ready to get away?", style = MaterialTheme.typography.titleMedium); Small("$days days since your last trip · Find your next break") }
+       } }
+      }
       val pending=data.bookings.count{it.review&&!it.ignored}
-      if(pending>0)item{TextButton(onClick={navigate("Bookings")}){Icon(Icons.Outlined.Inbox,null,Modifier.size(18.dp));Text("Review $pending booking${if(pending==1)""else"s"}",Modifier.padding(start=8.dp))}}
-      item{Tabs(listOf("Upcoming","Past","Wishlist"),tripTab){tripTab=it;search=""}}
+      item{ExploreViewSwitch(exploreView) { exploreView = it }; ExplorePills(listOf("Upcoming","Past","Wishlist"),tripTab,tripCounts){tripTab=it;search=""}}
       if(data.trips.size>5||search.isNotBlank())item{OutlinedTextField(search,{search=it},Modifier.fillMaxWidth().testTag("trip-search"),placeholder={Text("Find a journey")},leadingIcon={Icon(Icons.Outlined.Search,null)},singleLine=true,shape=CircleShape)}
       val kind=when(tripTab){"Past"->TripKind.PAST;"Wishlist"->TripKind.WISHLIST;else->TripKind.UPCOMING}
-      val shown=data.trips.filter{Travel.bucket(it,today)==kind&&(it.title.contains(search,true)||it.stops.any{s->s.place.name.contains(search,true)})}.let{if(kind==TripKind.UPCOMING)it.sortedBy{t->t.start}else it.sortedByDescending{t->t.start}}
+      val shown=data.trips.filter{!Travel.homeLog(it)&&Travel.bucket(it,today)==kind&&(it.title.contains(search,true)||it.stops.any{s->s.place.name.contains(search,true)})}.let{if(kind==TripKind.UPCOMING)it.sortedBy{t->t.start}else it.sortedByDescending{t->t.start}}
       if(shown.isEmpty())item{Empty(if(data.trips.isEmpty())"Your next chapter starts here"else"Room for another adventure",if(data.trips.isEmpty())"Add a journey, connect bookings, or explore with clearly marked fictional examples."else"Add a trip to your ${tripTab.lowercase()} journeys.","Add a trip"){form="trip"};if(data.trips.isEmpty())TextButton(onClick={confirm="demo"}){Text("Explore with dummy data")}}
-      if(shown.isNotEmpty()){item{TripHero(shown.first(),today){open(shown.first())}};item{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){shown.first().legs.map{it.mode}.distinct().take(4).forEach{Icon(modeIcon(it),null,Modifier.size(21.dp),tint=MaterialTheme.colorScheme.primary)};Small("${shown.first().stops.size} stops${if(shown.first().companions.isNotBlank())" · ${shown.first().companions}"else""}")}};items(shown.drop(1),key={it.id}){t->TripRow(t){open(t)};Divider()}}
-      if(kind==TripKind.UPCOMING){val recent=data.trips.filter{it.kind==TripKind.PAST}.sortedByDescending{it.start}.take(3);if(recent.isNotEmpty()){item{Section("Recent journeys")};items(recent,key={"recent-${it.id}"}){t->TripRow(t){open(t)};Divider()}}}
-     }
-     "Map"->{
-      item{Heading("Your map",data.prefs){navigate("Profile")}};item{Tabs(listOf("Visited","Planned","Wishlist"),mapTab){mapTab=it}}
-      val shown=data.trips.filter{it.kind==when(mapTab){"Planned"->TripKind.UPCOMING;"Wishlist"->TripKind.WISHLIST;else->TripKind.PAST}}
-      val places=shown.flatMap{it.stops}.filterNot{it.transit}.map{it.place}.distinctBy{Travel.placeKey(it)}
-      item{TravelMap(shown){placeSheet=it}}
-      item{Stats(listOf("${places.size}" to "cities","${places.map{it.country}.distinct().size}" to "countries","${shown.size}" to "trips"));Small("${places.map{it.country to it.region}.filter{it.second.isNotBlank()}.distinct().size} states / regions · Transit-only stops excluded");Divider()}
-      item{Small("Filled pins are visits. Hollow pins are departure points or connections; they stay on the route without increasing visited-place counts.")}
-      if(places.isEmpty())item{Empty("Places, not just pins","Add stops to a trip. Completed visits appear here; upcoming plans and wishlists stay separate.")}
-      items(places,key={Travel.placeKey(it)}){p->Row(Modifier.fillMaxWidth().quietClick{placeSheet=p}.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.Place,null,tint=MaterialTheme.colorScheme.primary);Column(Modifier.weight(1f).padding(start=10.dp)){Text(p.name,fontSize=14.sp,fontWeight=FontWeight.SemiBold);Small(listOf(p.region,p.country).filter{it.isNotBlank()}.joinToString(", "))};Icon(Icons.Outlined.ChevronRight,null)}}
+      if (kind == TripKind.PAST) {
+       val featured = shown.firstOrNull { it.cover != null }
+       featured?.let { featured ->
+        item(key = "featured-trip") { TripHero(featured, today) { open(featured) } }
+       }
+       shown.filterNot { it.id == featured?.id }.groupBy { it.start.take(7) }.forEach { (month, journeys) ->
+        item(key = "trip-month:$month") { Section(pretty("$month-01", "MMMM yyyy")) }
+        items(journeys, key = { it.id }) { journey -> TripRow(journey) { open(journey) }; HorizontalDivider() }
+       }
+      } else if(shown.isNotEmpty()){item{TripHero(shown.first(),today){open(shown.first())}};item{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){shown.first().legs.map{it.mode}.distinct().take(4).forEach{Icon(modeIcon(it),null,Modifier.size(21.dp),tint=MaterialTheme.colorScheme.primary)};Small("${shown.first().stops.size} stops${if(shown.first().companions.isNotBlank())" · ${shown.first().companions}"else""}")}};items(shown.drop(1),key={it.id}){t->TripRow(t){open(t)};Divider()}}
+           if(pending>0)item{TextButton(onClick={navigate("Bookings")}){Icon(Icons.Outlined.Inbox,null,Modifier.size(18.dp));Text("Review $pending booking${if(pending==1)""else"s"}",Modifier.padding(start=8.dp))}}
      }
      "Journal"->{
       item{Heading("Journal",data.prefs,"Little things worth keeping"){navigate("Profile")}}
       val allEntries=data.trips.flatMap{t->t.memories.map{t to it}}.sortedByDescending{it.second.date}
-      val cityEntries=allEntries.groupBy{(_,m)->m.city?.takeUnless{it.endsWith(" route",true)}}
-      val cities=cityEntries.keys.filterNotNull().sorted()
-      if(cities.isNotEmpty())item{Choices(listOf("All cities")+cities,journalCity){journalCity=it}}
-      val entries=allEntries.filter{journalCity=="All cities"||it.second.city==journalCity}
-      if(cities.isNotEmpty())item{
-       JournalCityIndex(if(journalCity=="All cities")cities else listOf(journalCity),cityEntries.mapValues{(_,entries)->entries.map{it.second}},journalCity,{visit,next->
-        change(data.copy(trips=data.trips.map{trip->trip.copy(memories=trip.memories.map{m->if(m.id==visit.memoryId)m.copy(points=m.points?.map{p->if(p==visit.point)next else p})else m})}))
-       }){journalCity=it}
+      val cities = allEntries.mapNotNull { it.second.city?.takeUnless { city -> city.endsWith(" route", true) } }.distinct().sorted()
+
+
+      item {
+       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Box {
+         OutlinedButton(onClick = { cityMenu = true }) { Text(journalCity); Icon(Icons.Outlined.ArrowDropDown, null) }
+         DropdownMenu(cityMenu, { cityMenu = false }) {
+          (listOf("All cities") + cities).forEach { city ->
+           DropdownMenuItem(text = { Text(city) }, onClick = { journalCity = city; cityMenu = false })
+          }
+         }
+        }
+        TextButton(onClick = { form = "journal-trip" }) { Text("Add memory") }
+       }
       }
+      item { Choices(listOf("All memories", "Home logs"), if (homeOnly) "Home logs" else "All memories") { homeOnly = it == "Home logs" } }
+      val entries = allEntries.filter { (journalCity == "All cities" || it.second.city == journalCity) && (homeOnly == Travel.homeLog(it.first)) && (homeOnly || !isRoutineJournalEntry(it.second)) }
+       .let { rows -> if (!homeOnly) rows else rows.distinctBy { (_, memory) ->
+        val note = journalNote(memory).trim().lowercase()
+        Triple(memory.date, memory.city, note.removePrefix("back "))
+       } }
       if(entries.isEmpty())item{Empty("Bring a journey back to life","Open a trip and add a memory, then attach a photo. Your photos stay on this phone.")}
       items(entries,key={it.second.id}){(t,m)->Panel(Modifier.fillMaxWidth()){
        if(m.photo!=null)Picture(m.photo,Modifier.fillMaxWidth().height(220.dp).quietClick{open(t)})
        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Text(m.city ?: t.title,style=MaterialTheme.typography.titleMedium)
+        Text(m.city ?: t.title,style=MaterialTheme.typography.titleMedium,modifier=Modifier.fillMaxWidth().quietClick{open(t)})
         Small(if(m.sourceId?.startsWith("trip-summary:")==true)journalDates(t.start,t.end)else pretty(m.date,"d MMM yyyy"))
         journalNote(m).takeIf{it.isNotBlank()}?.let{Text(it,fontSize=14.sp,lineHeight=20.sp)}
-        JournalPlaces(m)
+        JournalPlaces(m) { journalMap = it }
         if(!m.photoCredit.isNullOrBlank()){
          val uri=LocalUriHandler.current;Small("Destination photo: ${m.photoCredit}")
          m.photoSource?.let{source->TextButton(onClick={runCatching{uri.openUri(source)}}){Text("Photo source & license")}}
         }
-        TextButton(onClick={open(t)}){Text("Open journey")}
+        if (!Travel.homeLog(t)) TextButton(onClick={open(t)}){Text("Open journey")}
        }
       }}
      }
@@ -186,29 +335,47 @@ import kotlin.math.roundToInt
       val allTime=insightScope=="All time"
       if(!allTime)item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){IconButton(onClick={year--},enabled=year>1900){Icon(Icons.Outlined.ChevronLeft,"Previous year")};Text("$year",fontSize=17.sp,fontWeight=FontWeight.SemiBold);IconButton(onClick={year++},enabled=year<today.year){Icon(Icons.Outlined.ChevronRight,"Next year")}}}
       val trips=Travel.completed(data,if(allTime)null else year);val previous=Travel.completed(data,year-1);val nights=Travel.insightNights(data,if(allTime)null else year,today);val before=Travel.insightNights(data,year-1,today)
-      item{Column(Modifier.testTag("insight-totals")){Stats(listOf("${trips.size}" to "completed trips","$nights" to "recorded nights away"));Small(if(allTime)"Your completed travel history to date"else"${signed(trips.size-previous.size)} trips · ${signed((nights-before).toInt())} nights vs ${year-1}")};Divider()}
-      item{Section(if(allTime)"Through the years"else"A year in motion");Small(if(allTime)"Completed trips by departure year"else"Completed trips by departure month");if(allTime)YearChart(trips.groupingBy{Travel.date(it.start).year}.eachCount())else MonthChart((1..12).map{m->trips.count{Travel.date(it.start).monthValue==m}});Divider()}
+      item{Column(Modifier.testTag("insight-totals")){Stats(listOf("${trips.size}" to "completed trips","$nights" to "recorded nights away")){ label -> insightDetail = if(label == "recorded nights away") nightsBreakdown(data, if(allTime)null else year, today) else insightBreakdown(label,trips) };Small(if(allTime)"Your completed travel history to date"else"${signed(trips.size-previous.size)} ${if(kotlin.math.abs(trips.size-previous.size)==1)"trip" else "trips"} · ${signed((nights-before).toInt())} nights vs ${year-1}")};Divider()}
+      item{Section(if(allTime)"Through the years"else"A year in motion");Small(if(allTime)"Completed trips by departure year"else"Completed trips by departure month");if(allTime)YearChart(trips.groupingBy{Travel.date(it.start).year}.eachCount()){ y -> insightDetail=insightBreakdown("Trips in $y",trips.filter{Travel.date(it.start).year==y}) } else MonthChart((1..12).map{m->trips.count{Travel.date(it.start).monthValue==m}}){ m -> insightDetail=insightBreakdown("${java.time.Month.of(m).name.lowercase().replaceFirstChar{it.uppercase()}} $year",trips.filter{Travel.date(it.start).monthValue==m}) };Divider()}
+      item{Section("Nights away by month");MonthlyNightsChart(data,if(allTime)null else year,today);Divider()}
       item{Section("How you travelled");Small("By recorded journey count");Spacer(Modifier.height(8.dp));ModeChart(Travel.modeCounts(trips));Divider()}
       val total=trips.sumOf{t->t.legs.sumOf{Travel.legKm(t,it)}};val estimates=trips.sumOf{t->t.legs.count{it.km==null}}
       item{Text("${"%,.0f".format(total)} km",fontSize=24.sp,fontWeight=FontWeight.SemiBold);Small(if(estimates>0)"Includes $estimates straight-line estimates. Routes and actual transport distances may differ."else"From the distances you recorded.")}
-      val longest=trips.maxByOrNull{Travel.nights(it)}
-      if(longest!=null)item{Section("Your longest escape");TripRow(longest){open(longest)}}
-      val places=Travel.visited(data.copy(trips=trips));item{Divider();Section(if(allTime)"A lifetime of places"else"Places this year");Stats(listOf("${places.size}" to "cities","${places.map{it.country}.distinct().size}" to "countries","${places.map{it.country to it.region}.filter{it.second.isNotBlank()}.distinct().size}" to "regions"));Small("Only completed trips and non-transit stops count.")}
+      val travelTrips=trips.filter{it.stops.any{stop->!stop.transit}}
+      val longest=travelTrips.maxByOrNull{Travel.nights(it)}
+      if(longest!=null)item{Section("Longest continuous trip");Small("${Travel.nights(longest)+1} calendar days");TripRow(longest){open(longest)}}
+      val places=Travel.visited(data.copy(trips=trips));item{Divider();Section(if(allTime)"A lifetime of places"else"Places this year");Stats(listOf("${places.size}" to "cities","${places.map{it.country}.distinct().size}" to "countries","${places.map{it.country to it.region}.filter{it.second.isNotBlank()}.distinct().size}" to "regions")){label->insightDetail=insightBreakdown(label,trips)};Small("Only completed trips and non-transit stops count.")}
+      item {
+       TravelRankings(travelTrips, if(allTime) "All time" else year.toString()) { insightDetail = it }
+      }
       if(trips.isEmpty())item{Small("Mark a journey Past after you travel. Planned bookings do not count as completed travel.")}
      }
+     "Planner" -> {
+      item { Heading("Leave & trip planner", data.prefs) { navigate("Profile") } }
+      item {
+       val home = data.prefs.homeBases.orEmpty().filter { it.from <= today.toString() }.maxByOrNull { it.from }?.city.orEmpty()
+       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val occupied = data.trips.filter { it.kind == TripKind.UPCOMING }.mapNotNull { trip ->
+         runCatching { Travel.date(trip.start)..Travel.date(trip.end) }.getOrNull()
+        }
+        LeavePlannerContent(data.prefs.leaveSettings ?: LeaveSettings(), today, home, occupied) { updated ->
+         prefs(data.prefs.copy(leaveSettings = updated))
+        }
+       }
+      }
+     }
      "Profile"->{
-      item{Section("Home history","Edit"){form="homes"};data.prefs.homeBases.orEmpty().forEach{Small("${it.city} · from ${pretty(it.from,"d MMM yyyy")}")}}
-      item{Heading("Profile",data.prefs){choosePhoto("@profile")}}
+      item{Heading("Profile",data.prefs,showAvatar=false){choosePhoto("@profile")}}
       item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(15.dp)){Avatar(data.prefs,{choosePhoto("@profile")},68);Column{Text(data.prefs.name.ifBlank{"Your travel story"},fontSize=20.sp,fontWeight=FontWeight.SemiBold);TextButton(onClick={choosePhoto("@profile")}){Text("Change photo")}}}}
       item{OutlinedTextField(name,{name=it.take(60)},Modifier.fillMaxWidth().testTag("profile-name"),label={Text("Your name")},singleLine=true,trailingIcon={TextButton(onClick={prefs(data.prefs.copy(name=name.trim()))}){Text("Save")}})}
       item{Section("Appearance");Choices(listOf("Solid","Material You","Glass"),data.prefs.theme){prefs(data.prefs.copy(theme=it))};Choices(listOf("System","Light","Dark"),data.prefs.mode){prefs(data.prefs.copy(mode=it))};Choices(listOf("Teal","Coral","Blue","Violet"),data.prefs.accent){prefs(data.prefs.copy(accent=it))};if(data.prefs.theme=="Material You")Small("Material You follows your wallpaper palette; accent choices apply to Solid and Glass.")}
       item{Divider();Section("Destination photos");Toggle("Automatic destination covers",data.prefs.autoCovers!=false){prefs(data.prefs.copy(autoCovers=it))};Small("Openly licensed Wikimedia photos, cached on your phone. Only the destination name is sent; your photos always take priority.");TextButton(onClick={covers(null)}){Text("Fill missing trip pictures")}}
-      item{Divider();Section("Bookings, brought together","Review"){navigate("Bookings")};Small("Optional, read-only Google access. Recognised bookings wait in your inbox; nothing is added to trips without review.");Toggle("Read Gmail bookings",data.prefs.syncGmail){prefs(data.prefs.copy(syncGmail=it))};Toggle("Read primary Google Calendar",data.prefs.syncCalendar){prefs(data.prefs.copy(syncCalendar=it))};Toggle("Sync on open (every 12 hours)",data.prefs.syncOnOpen){prefs(data.prefs.copy(syncOnOpen=it))};Row{Button(onClick={if(data.prefs.syncConnected)sync()else form="setup"},enabled=!busy&&(data.prefs.syncGmail||data.prefs.syncCalendar)){Text(if(data.prefs.syncConnected)"Sync now"else"Google setup required")};if(data.prefs.syncConnected)TextButton(onClick=disconnect){Text("Disconnect")}};if(data.prefs.lastSync>0)Small("Last synced ${Instant.ofEpochMilli(data.prefs.lastSync).atZone(ZoneId.systemDefault()).toLocalDate()}");TextButton(onClick={form="setup"}){Text("Google connection setup")}}
-      item{Divider();Section("Your data");TextButton(onClick=export){Text("Export complete backup")};TextButton(onClick={confirm="restore"}){Text("Restore backup")};TextButton(onClick={confirm="demo"}){Text("Load dummy data")};TextButton(onClick={confirm="clear"}){Text("Clear travel data",color=MaterialTheme.colorScheme.error)};Small("Journeys 1.2.1 · Stored on your phone\nInternet is used only for optional Google sync. No tracking or location permission. No connection to Days or Capital.\nCity search: GeoNames (CC BY 4.0). Map: Natural Earth (public domain). Sample destination photos are fictional.")}
+      item{Divider();Section("Bookings, brought together","Review"){navigate("Bookings")};Small("Optional, read-only Google access. Recognised bookings wait in your inbox; nothing is added to trips without review.");Toggle("Read Gmail bookings",data.prefs.syncGmail){prefs(data.prefs.copy(syncGmail=it))};Toggle("Read primary Google Calendar",data.prefs.syncCalendar){prefs(data.prefs.copy(syncCalendar=it))};Toggle("Sync on open (every 12 hours)",data.prefs.syncOnOpen){prefs(data.prefs.copy(syncOnOpen=it))};Row{Button(onClick={if(data.prefs.syncConnected)sync()else form="setup"},enabled=!busy&&(data.prefs.syncGmail||data.prefs.syncCalendar)){Text(if(data.prefs.syncConnected)"Sync now"else"Connect Google")};if(data.prefs.syncConnected)TextButton(onClick=disconnect){Text("Disconnect")}};if(data.prefs.lastSync>0)Small("Last synced ${Instant.ofEpochMilli(data.prefs.lastSync).atZone(ZoneId.systemDefault()).toLocalDate()}");TextButton(onClick={form="setup"}){Text("Google connection setup")}}
+      item{Divider();Section("Your data");TextButton(onClick=export){Text("Export complete backup")};TextButton(onClick={confirm="restore"}){Text("Restore backup")};TextButton(onClick={confirm="clear"}){Text("Clear travel data",color=MaterialTheme.colorScheme.error)};Small("Journeys ${appVersion} · Stored on your phone\nInternet is used for detailed maps, destination photos and optional Google sync.\nOnline map: OpenFreeMap and OpenStreetMap. Offline map: Natural Earth. City search: GeoNames. Wikimedia photos include credits where available.")}
      }
      "Bookings"->{
-      item{Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={navigate("Trips")}){Icon(Icons.Outlined.ChevronLeft,null);Text("Back")};Text("Booking inbox",fontSize=22.sp,fontWeight=FontWeight.SemiBold)}}
-      item{Small("Gmail + Calendar are checked for repeat source IDs and booking reference, date and route matches. Uncertain matches stay separate for review.");Button(onClick={if(data.prefs.syncConnected)sync()else form="setup"},enabled=!busy){Text(if(data.prefs.syncConnected)"Sync Google"else"Google setup required")}}
+      item{Row(verticalAlignment=Alignment.CenterVertically){Text("Booking inbox",fontSize=22.sp,fontWeight=FontWeight.SemiBold)}}
+      item{Small("Review bookings before adding them to a trip. Similar bookings are grouped when they match.");Button(onClick={if(data.prefs.syncConnected)sync()else form="setup"},enabled=!busy){Text(if(data.prefs.syncConnected)"Sync Google"else"Connect Google")}}
       if(data.bookings.isEmpty())item{Empty("Your bookings, ready to review","Connect Google in Profile. Add trips manually whenever a booking is missing or its format isn't recognised.")}
       val bookings=data.bookings.sortedWith(compareBy<Booking>{!it.review}.thenBy{it.ignored}.thenBy{it.start})
       items(bookings,key={it.id}){b->Column{BookingRow(b){bookingId=b.id};Row{if(b.ignored)TextButton(onClick={change(data.copy(bookings=data.bookings.map{if(it.id==b.id)it.copy(ignored=false,review=true)else it}))}){Text("Reopen")}else TextButton(onClick={change(data.copy(bookings=data.bookings.map{if(it.id==b.id)it.copy(ignored=true,review=false)else it}))}){Text("Ignore")}};Divider()}}
@@ -219,6 +386,19 @@ import kotlin.math.roundToInt
   }
  }
  when(form){
+  "journal-trip" -> {
+   val choices = data.trips.sortedByDescending { it.start }
+   ModalBottomSheet(onDismissRequest = { form = "" }) {
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(horizontal = 20.dp)) {
+     item { Section("Add a memory"); Small("Choose where to keep it") }
+     if (choices.isEmpty()) item { TextButton(onClick = { form = "trip" }) { Text("Add a trip first") } }
+     items(choices, key = { it.id }) { target ->
+      if (Travel.homeLog(target)) JourneyListRow(target.title, "Home log", null, Icons.Outlined.Home) { open(target); editId = null; form = "memory" }
+      else TripRow(target) { open(target); editId = null; form = "memory" }
+     }
+    }
+   }
+  }
   "homes"->HomeHistoryForm(data.prefs.homeBases.orEmpty(),today,{form=""}){homes->prefs(data.prefs.copy(homeBases=homes));form=""}
   "ticket"->if(trip!=null)TicketForm(trip,{form=""}){b->change(data.copy(bookings=data.bookings+b));form=""}
   "trip"->TripForm(trip,today,{form=""}){save(it);form="";selected=it.id}
@@ -230,9 +410,28 @@ import kotlin.math.roundToInt
  }
  if(confirm.isNotBlank())AlertDialog(onDismissRequest={confirm=""},title={Text(when(confirm){"trip"->"Delete this journey?";"stop"->"Remove this stop?";"leg"->"Remove this journey leg?";"memory"->"Delete this memory?";"demo"->"Replace with dummy journeys?";"restore"->"Replace travel history?";else->"Clear travel data?"})},text={Text(when(confirm){"stop"->"Journey legs connected to this stop will also be removed.";"restore","demo","clear"->"This replaces your local travel data. Export a backup first if you want to keep it.";else->"This cannot be undone inside the app."})},confirmButton={TextButton(onClick={when(confirm){"trip"->{change(data.copy(trips=data.trips.filterNot{it.id==selected},bookings=data.bookings.map{if(it.tripId==selected)it.copy(tripId=null,review=true)else it}));selected=null};"stop"->trip?.let{save(it.copy(stops=it.stops.filterNot{s->s.id==editId},legs=it.legs.filterNot{l->l.from==editId||l.to==editId}))};"leg"->trip?.let{save(it.copy(legs=it.legs.filterNot{l->l.id==editId}))};"memory"->trip?.let{save(it.copy(memories=it.memories.filterNot{m->m.id==editId}))};"demo"->{change(demo(today).copy(prefs=data.prefs));selected=null};"clear"->{change(Data(prefs=data.prefs));selected=null};"restore"->restore()};confirm=""}){Text("Continue")}},dismissButton={TextButton(onClick={confirm=""}){Text("Cancel")}})
  photoSheet?.let{target->ModalBottomSheet(onDismissRequest={photoSheet=null}){Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text(if(target=="@profile")"Profile photo"else"Journey photo",fontSize=22.sp,fontWeight=FontWeight.SemiBold);TextButton(onClick={photoSheet=null;photo(target,false)}){Icon(Icons.Outlined.PhotoLibrary,null);Text("Choose from Photos",Modifier.padding(start=12.dp))};TextButton(onClick={photoSheet=null;photo(target,true)}){Icon(Icons.Outlined.PhotoCamera,null);Text("Take Photo",Modifier.padding(start=12.dp))};TextButton(onClick={when{target=="@profile"->prefs(data.prefs.copy(avatar=null));target.startsWith("cover:")->data.trips.find{it.id==target.substringAfter(':')}?.let{save(it.copy(cover=null))};target.startsWith("memory:")->{val parts=target.split(':');data.trips.find{it.id==parts[1]}?.let{save(it.copy(memories=it.memories.map{m->if(m.id==parts[2])m.copy(photo=null)else m}))}}};photoSheet=null}){Text("Remove photo")};Spacer(Modifier.height(15.dp))}}}
+ insightDetail?.let { detail -> InsightDetailSheet(detail, { insightDetail = null }, { insightDetail = it }) { insightDetail = null; open(it) } }
+ journalMap?.let { point ->
+  val name = point.venue ?: point.label
+  val pin = Place(name = name, country = "", lat = point.lat, lon = point.lon)
+  val mapTrip = remember(point) { Trip(title = name, stops = listOf(Stop(place = pin))) }
+  ModalBottomSheet(onDismissRequest = { journalMap = null }) {
+   Section(name)
+   TravelMap(listOf(mapTrip), streetDetail = true)
+   val uri = LocalUriHandler.current
+   TextButton(onClick = { runCatching { uri.openUri(journalMapLink(point)) } }) { Text("Open in Google Maps") }
+  }
+ }
+ journalPin?.let{(t,m,p)->ModalBottomSheet(onDismissRequest={journalPin=null}){Column(Modifier.fillMaxWidth().padding(22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){Text(p.venue ?: m.city ?: t.title,fontSize=22.sp,fontWeight=FontWeight.SemiBold);Small(listOfNotNull(m.city,pretty(m.date,"d MMM yyyy")).joinToString(" · "));journalNote(m).takeIf{it.isNotBlank()}?.let{Text(it)};TextButton(onClick={journalPin=null;open(t)}){Text("Open trip")}}}}
  placeSheet?.let{place->ModalBottomSheet(onDismissRequest={placeSheet=null}){Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){Text(place.name,fontSize=25.sp,fontWeight=FontWeight.SemiBold);Small(listOf(place.region,place.country).filter{it.isNotBlank()}.joinToString(", "));data.trips.filter{it.stops.any{s->Travel.placeKey(s.place)==Travel.placeKey(place)}}.forEach{t->TripRow(t){placeSheet=null;open(t)}};Spacer(Modifier.height(20.dp))}}}
  data.bookings.find{it.id==bookingId}?.let{b->BookingReview(b,data,today,{bookingId=null}){reviewed,target,newTrip->change(data.copy(trips=if(newTrip!=null)data.trips+newTrip else data.trips,bookings=data.bookings.map{if(it.id==b.id)reviewed.copy(tripId=target)else it}));bookingId=null}}
 }
 fun signed(n:Int)=if(n>=0)"+$n"else"$n"
 @Composable fun Toggle(label:String,value:Boolean,change:(Boolean)->Unit){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,fontSize=13.sp,modifier=Modifier.weight(1f));Switch(value,change)}}
-@Composable fun BookingRow(b:Booking,click:()->Unit){Column(Modifier.fillMaxWidth().quietClick(onClick=click).padding(vertical=9.dp).testTag("booking-${b.id}"),verticalArrangement=Arrangement.spacedBy(4.dp)){Row(verticalAlignment=Alignment.CenterVertically){Icon(if(b.state==BookingState.CANCELLED)Icons.Outlined.EventBusy else Icons.Outlined.ConfirmationNumber,null,tint=if(b.state==BookingState.CANCELLED)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,modifier=Modifier.size(19.dp));Text(b.title,fontSize=14.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).padding(start=8.dp),maxLines=2);Icon(Icons.Outlined.ChevronRight,null,Modifier.size(17.dp))};Small(listOf(b.start.ifBlank{"Dates need review"},b.reference,b.sourceIds.map{it.substringBefore(':')}.distinct().joinToString(" + ")).filter{it.isNotBlank()}.joinToString(" · "));Text(when{b.ignored->"Ignored";b.state==BookingState.CANCELLED->"Cancelled · ${if(b.review)"review update"else"acknowledged"}";b.review&&b.tripId!=null->"Booking changed · review update";b.review->"Ready for review";b.tripId!=null->"Linked to a trip";else->"Reviewed"},fontSize=10.sp,color=if(b.state==BookingState.CANCELLED)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)}}
+@Composable fun BookingRow(b:Booking,click:()->Unit){Column(Modifier.fillMaxWidth().quietClick(onClick=click).padding(vertical=9.dp).testTag("booking-${b.id}"),verticalArrangement=Arrangement.spacedBy(4.dp)){Row(verticalAlignment=Alignment.CenterVertically){Icon(if(b.state==BookingState.CANCELLED)Icons.Outlined.EventBusy else Icons.Outlined.ConfirmationNumber,null,tint=if(b.state==BookingState.CANCELLED)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,modifier=Modifier.size(19.dp));Text(b.title.substringBefore(" · final status needed").substringBefore(" · passenger check needed"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).padding(start=8.dp),maxLines=2);Icon(Icons.Outlined.ChevronRight,null,Modifier.size(17.dp))};Small(listOf(b.start.takeIf{it.isNotBlank()}?.let{pretty(it,"d MMM yyyy")} ?: "Dates need review",b.reference).filter{it.isNotBlank()}.joinToString(" · "));Text(when{b.ignored->"Ignored";b.state==BookingState.CANCELLED->"Cancelled · ${if(b.review)"review update"else"acknowledged"}";b.review&&b.tripId!=null->"Booking changed · review update";b.review->"Ready for review";b.tripId!=null->"Linked to a trip";else->"Reviewed"},fontSize=10.sp,color=if(b.state==BookingState.CANCELLED)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)}}
+
+
+
+
+
+
