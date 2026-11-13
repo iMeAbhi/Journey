@@ -42,6 +42,35 @@ object Projection {
     }
 }
 
+internal fun flightArc(from: Place, to: Place): List<List<List<Double>>> {
+    val phi = Math.toRadians(from.lat)
+    val lambda = Math.toRadians(from.lon)
+    val targetPhi = Math.toRadians(to.lat)
+    val delta = Math.toRadians(to.lon - from.lon)
+    val angle = Travel.km(from, to) / 6371.0088
+    val bearing = atan2(sin(delta) * cos(targetPhi), cos(phi) * sin(targetPhi) - sin(phi) * cos(targetPhi) * cos(delta))
+    val segments = mutableListOf(mutableListOf(listOf(from.lon, from.lat)))
+    for (index in 1..32) {
+        val distance = angle * index / 32
+        val latitude = asin((sin(phi) * cos(distance) + cos(phi) * sin(distance) * cos(bearing)).coerceIn(-1.0, 1.0))
+        val longitude = lambda + atan2(sin(bearing) * sin(distance) * cos(phi), cos(distance) - sin(phi) * sin(latitude))
+        val next = if (index == 32) listOf(to.lon, to.lat) else listOf(
+            (Math.toDegrees(longitude) + 540) % 360 - 180, Math.toDegrees(latitude)
+        )
+        val previous = segments.last().last()
+        if (abs(next[0] - previous[0]) > 180) {
+            val edge = if (previous[0] >= 0) 180.0 else -180.0
+            val unwrapped = next[0] + 2 * edge
+            val fraction = if (unwrapped == previous[0]) 0.0 else (edge - previous[0]) / (unwrapped - previous[0])
+            val crossing = previous[1] + (next[1] - previous[1]) * fraction
+            segments.last().add(listOf(edge, crossing))
+            segments.add(mutableListOf(listOf(-edge, crossing)))
+        }
+        segments.last().add(next)
+    }
+    return segments
+}
+
 private fun geometry(type: String, coordinates: Any) =
     mapOf("type" to type, "coordinates" to coordinates)
 
@@ -99,7 +128,7 @@ fun TravelMap(
                 val a = stops[leg.from]?.place ?: return@mapNotNull null
                 val b = stops[leg.to]?.place ?: return@mapNotNull null
                 if (abs(a.lon - b.lon) >= 180) return@mapNotNull null
-                leg.mode to feature(geometry("LineString", listOf(listOf(a.lon, a.lat), listOf(b.lon, b.lat))))
+                leg.mode to feature(if (leg.mode == Mode.FLIGHT) geometry("MultiLineString", flightArc(a, b)) else geometry("LineString", listOf(listOf(a.lon, a.lat), listOf(b.lon, b.lat))))
             }
         }.groupBy({ it.first }, { it.second }).mapValues { (_, features) ->
             GeoJsonData.JsonString(gson.toJson(collection(features)))

@@ -28,11 +28,19 @@ object Photos {
  fun validImage(bytes:ByteArray):Boolean {val options=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(bytes,0,bytes.size,options);return options.outWidth in 1..1800&&options.outHeight in 1..1800}
 }
 class Store(private val c:Context){
+ private companion object { val lock = Any() }
  private val file=AtomicFile(File(c.filesDir,"journeys.json"));private val gson=Gson()
- fun read():Data=if(!file.baseFile.exists()&&!File(file.baseFile.path+".bak").exists())Data()else decode(file.openRead().bufferedReader().use{it.readText()})
+ fun read():Data = synchronized(lock) {
+  try {
+   file.openRead().bufferedReader(Charsets.UTF_8).use { decode(it.readText()) }
+  } catch (e: java.io.FileNotFoundException) {
+   if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw e
+   Data()
+  }
+ }
  fun encode(d:Data)=gson.toJson(d)
  fun decode(text:String):Data {require(text.length<=4_000_000){"History is too large"};val d=gson.fromJson(text,Data::class.java) ?: error("Empty history");Travel.validate(d);return d}
- fun save(d:Data){Travel.validate(d);val bytes=encode(d).toByteArray();require(bytes.size<=4_000_000);val stream=file.startWrite();try{stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}}
+ fun save(d:Data): Unit = synchronized(lock) {Travel.validate(d);val bytes=encode(d).toByteArray(Charsets.UTF_8);require(bytes.size<=4_000_000);val stream=file.startWrite();try{stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}}
  fun export(output:OutputStream){val d=read();ZipOutputStream(output.buffered()).use{zip->zip.putNextEntry(ZipEntry("data.json"));zip.write(encode(d).toByteArray());zip.closeEntry();Photos.refs(d).forEach{p->val photo=Photos.file(c,p);require(photo.exists()){ "A photo is missing" };zip.putNextEntry(ZipEntry("images/$p"));photo.inputStream().use{it.copyTo(zip)};zip.closeEntry()}}}
  fun restore(input:InputStream):Data {
   val entries=mutableMapOf<String,ByteArray>();var total=0

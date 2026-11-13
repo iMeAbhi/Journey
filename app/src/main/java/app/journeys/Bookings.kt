@@ -49,11 +49,50 @@ object BookingParser {
   val updated=runCatching{Instant.parse(string(event,"updated")).toEpochMilli()}.getOrDefault(0)
   return candidate.copy(start=start.ifBlank{candidate.start},end=if(candidate.type==BookingType.HOTEL&&candidate.end.isNotBlank())candidate.end else end,destination=candidate.destination.ifBlank{location},updated=updated,state=if(cancelled)BookingState.CANCELLED else candidate.state)
  }
+ private fun reservation(html: String, source: String, subject: String, updated: Long): Booking? {
+  fun JsonObject.obj(key: String) = get(key)?.takeIf { it.isJsonObject }?.asJsonObject
+  val nodes = org.jsoup.Jsoup.parse(html).select("script[type=application/ld+json]").asSequence().take(20)
+   .mapNotNull { runCatching { JsonParser.parseString(it.data()) }.getOrNull() }
+   .flatMap { root ->
+    when {
+     root.isJsonArray -> root.asJsonArray.asSequence()
+     root.isJsonObject -> root.asJsonObject.get("@graph")?.takeIf { it.isJsonArray }?.asJsonArray?.asSequence() ?: sequenceOf(root)
+     else -> emptySequence()
+    }
+   }.filter { it.isJsonObject }.map { it.asJsonObject }
+  val supported = mapOf("FlightReservation" to BookingType.FLIGHT, "TrainReservation" to BookingType.TRAIN,
+   "BusReservation" to BookingType.BUS, "LodgingReservation" to BookingType.HOTEL)
+  val reservations = nodes.mapNotNull { node ->
+   val type = node.get("@type")?.takeIf { it.isJsonPrimitive }?.asString?.substringAfterLast('/')
+   val mode = supported[type] ?: return@mapNotNull null
+   val item = node.obj("reservationFor") ?: return@mapNotNull null
+   fun value(obj: JsonObject, key: String) = obj.get(key)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+   fun day(raw: String) = runCatching { LocalDate.parse(raw.take(10)).toString() }.getOrDefault("")
+   fun station(vararg keys: String) = keys.firstNotNullOfOrNull { key ->
+    item.obj(key)?.let { value(it, "iataCode").ifBlank { value(it, "name") } }?.takeIf { it.isNotBlank() }
+   }.orEmpty()
+   val start = day(value(item, "departureTime").ifBlank { value(node, "checkinTime") })
+   val end = if (mode == BookingType.HOTEL) day(value(node, "checkoutTime")).ifBlank { start } else start
+   val reference = value(node, "reservationNumber").take(24)
+   if (start.isBlank() && reference.isBlank()) return@mapNotNull null
+   Booking(sourceIds = listOf(source), type = mode, reference = reference,
+    title = subject.take(200).ifBlank { "Travel booking" }, start = start, end = end,
+    origin = station("departureAirport", "departureStation", "departureBusStop"),
+    destination = station("arrivalAirport", "arrivalStation", "arrivalBusStop").ifBlank { value(item, "name") },
+    updated = updated, state = if (value(node, "reservationStatus").endsWith("ReservationCancelled", true) ||
+     Regex("(?i)\\b(cancelled|canceled|cancellation)\\b").containsMatchIn(subject)) BookingState.CANCELLED else BookingState.CONFIRMED)
+  }.take(2).toList()
+  return reservations.singleOrNull()
+ }
  fun gmail(account:String,message:JsonObject):Booking? {
   val payload=message.getAsJsonObject("payload") ?: return null
   val subject=payload.getAsJsonArray("headers")?.firstOrNull{it.asJsonObject.get("name")?.asString.equals("Subject",true)}?.asJsonObject?.get("value")?.asString.orEmpty()
-  fun body(part:JsonObject):String {val mime=string(part,"mimeType");val raw=part.getAsJsonObject("body")?.get("data")?.asString;val own=if(raw!=null&&mime in listOf("text/plain","text/html"))runCatching{String(Base64.getUrlDecoder().decode(raw),Charsets.UTF_8)}.getOrDefault("")else"";val children=part.getAsJsonArray("parts")?.map{body(it.asJsonObject)}.orEmpty();return (listOf(own)+children).joinToString("\n").take(40000)}
-  return text("gmail:$account:${string(message,"id")}",subject,body(payload),string(message,"internalDate").toLongOrNull() ?: 0)
+  val source = "gmail:$account:${string(message,"id")}"
+  val updated = string(message,"internalDate").toLongOrNull() ?: 0
+  val htmlParts = mutableListOf<String>()
+  fun body(part:JsonObject):String {val mime=string(part,"mimeType");val raw=part.getAsJsonObject("body")?.get("data")?.asString;val own=if(raw!=null&&mime in listOf("text/plain","text/html"))runCatching{String(Base64.getUrlDecoder().decode(raw),Charsets.UTF_8)}.getOrDefault("")else"";val children=part.getAsJsonArray("parts")?.map{body(it.asJsonObject)}.orEmpty();val text = if (mime == "text/html") { htmlParts += own.take(250_000); org.jsoup.Jsoup.parse(own.take(250_000)).wholeText() } else own;return (listOf(text)+children).joinToString("\n").take(40000)}
+  val plain = body(payload)
+  return htmlParts.firstNotNullOfOrNull { reservation(it, source, subject, updated) } ?: text(source, subject, plain, updated)
  }
 }
 object Dedup {

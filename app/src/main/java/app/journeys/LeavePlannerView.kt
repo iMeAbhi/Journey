@@ -1,5 +1,9 @@
 package app.journeys
 
+import com.kizitonwose.calendar.compose.HorizontalCalendar
+import com.kizitonwose.calendar.compose.rememberCalendarState
+import com.kizitonwose.calendar.core.DayPosition
+
 import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -191,25 +195,52 @@ private fun LeaveSettingsForm(settings: LeaveSettings, fallbackHome: String, clo
 @Composable
 private fun LeaveCalendar(block: LeaveBlock) {
     val colors = MaterialTheme.colorScheme
-    block.dates.chunked(7).forEach { week ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            week.forEach { date ->
-                val holiday = date in block.holidays
-                val weekend = LeavePlanner.weekend(date)
-                Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.small, color = when {
-                    holiday -> colors.tertiaryContainer
-                    weekend -> colors.secondaryContainer
-                    else -> colors.primaryContainer
-                }) {
-                    Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        Small(date.dayOfWeek.name.take(3))
-                        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleSmall)
-                        Small(if (holiday) "Hol." else if (weekend) "Off" else "Leave")
+    val first = java.time.YearMonth.from(block.dates.first())
+    val last = java.time.YearMonth.from(block.dates.last())
+    androidx.compose.runtime.key(first, last) {
+        val state = rememberCalendarState(
+            startMonth = first,
+            endMonth = last,
+            firstVisibleMonth = first,
+            firstDayOfWeek = java.time.DayOfWeek.MONDAY
+        )
+        HorizontalCalendar(
+            state = state,
+            monthHeader = { month ->
+                Column {
+                    Text(month.yearMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")))
+                    Row(Modifier.fillMaxWidth()) {
+                        listOf("M", "T", "W", "T", "F", "S", "S").forEach { label ->
+                            Text(label, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
                     }
                 }
+            },
+            dayContent = { day ->
+                val date = day.date
+                val inside = day.position == DayPosition.MonthDate
+                val color = when {
+                    !inside || date !in block.dates -> colors.surface
+                    date in block.holidays -> colors.tertiaryContainer
+                    LeavePlanner.weekend(date) -> colors.secondaryContainer
+                    else -> colors.primaryContainer
+                }
+                Surface(Modifier.fillMaxWidth().padding(2.dp), shape = MaterialTheme.shapes.small, color = color) {
+                    Text(
+                        if (inside) date.dayOfMonth.toString() else "",
+                        Modifier.padding(vertical = 6.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
             }
-            repeat(7-week.size) { Spacer(Modifier.weight(1f)) }
+        )
+    }
+    if (first != last) Small("Swipe for the next month")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Leave" to colors.primaryContainer, "Weekend" to colors.secondaryContainer, "Holiday" to colors.tertiaryContainer).forEach { (label, color) ->
+            Surface(color = color, shape = MaterialTheme.shapes.small) {
+                Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
-    Small("Off = weekend · Hol. = holiday")
 }

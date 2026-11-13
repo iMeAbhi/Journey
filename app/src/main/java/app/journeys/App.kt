@@ -2,6 +2,9 @@
 package app.journeys
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -26,9 +29,11 @@ import kotlin.math.roundToInt
  val context = LocalContext.current
  val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
  var bookingOrigin by rememberSaveable { mutableStateOf("Home") }
+ var bookingOriginSearch by rememberSaveable { mutableStateOf("") }
  var previewTripId by rememberSaveable { mutableStateOf<String?>(null) }
  var exploreView by rememberSaveable { mutableStateOf("List") }
  var coverageOpen by rememberSaveable { mutableStateOf(false) }
+ var viewingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
  var detailTab by rememberSaveable { mutableStateOf("Timeline") }
  var journalMap by remember { mutableStateOf<JournalPoint?>(null) }
  var journalPin by remember{mutableStateOf<Triple<Trip,Memory,JournalPoint>?>(null)}
@@ -49,12 +54,23 @@ import kotlin.math.roundToInt
    when(Travel.bucket(it,today)) { TripKind.PAST -> "Past"; TripKind.WISHLIST -> "Wishlist"; else -> "Upcoming" }
   }.eachCount().let { counts -> listOf("Upcoming","Past","Wishlist").associateWith { counts[it] ?: 0 } }
  }
- fun navigate(p:String){if(p=="Bookings")bookingOrigin=page;focus.clearFocus();keyboard?.hide();page=p;selected=null;search="";coverageOpen=false}
+ fun navigate(p:String) {
+  if(p == "Bookings" && page != "Bookings") {
+   bookingOrigin = page
+   bookingOriginSearch = search
+  }
+  focus.clearFocus()
+  keyboard?.hide()
+  page = p
+  selected = null
+  search = ""
+  coverageOpen = false
+ }
  fun open(t:Trip){focus.clearFocus();keyboard?.hide();detailTab="Timeline";selected=t.id}
  fun save(t:Trip){change(data.copy(trips=if(data.trips.any{it.id==t.id})data.trips.map{if(it.id==t.id)t else it}else data.trips+t))}
  fun prefs(p:Prefs){focus.clearFocus();keyboard?.hide();change(data.copy(prefs=p))}
  fun choosePhoto(target:String){focus.clearFocus();keyboard?.hide();photoSheet=target}
- BackHandler(selected!=null||page!="Home"){if(selected!=null)selected=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings")navigate(bookingOrigin) else navigate("Home")}
+ BackHandler(selected!=null||page!="Home"){if(selected!=null)selected=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings"){navigate(bookingOrigin);search=bookingOriginSearch} else navigate("Home")}
  Box(Modifier.fillMaxSize()){
   Background()
   Scaffold(containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onBackground,snackbarHost={SnackbarHost(snack)},bottomBar={if(trip==null&&page!="Bookings")Box(Modifier.navigationBarsPadding().padding(horizontal=12.dp,vertical=6.dp)){Panel(Modifier.fillMaxWidth()){
@@ -214,9 +230,9 @@ import kotlin.math.roundToInt
       item { Section("Photos", "Change cover") { choosePhoto("cover:${trip.id}") } }
       val photos = trip.memories.filter { it.photo != null }
       if (photos.isEmpty() && trip.cover == null) item { Small("Add a photo to a memory to see it here.") }
-      if (trip.cover != null) item { Picture(trip.cover, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp))) }
+      if (trip.cover != null) item { Picture(trip.cover, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).quietClick { viewingPhoto = trip.cover }) }
       items(photos, key = { it.id }) { memory ->
-       Column { Picture(memory.photo, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).quietClick { choosePhoto("memory:${trip.id}:${memory.id}") }); Small(pretty(memory.date, "d MMM yyyy")) }
+       Column { Picture(memory.photo, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).quietClick { viewingPhoto = memory.photo }); Small(pretty(memory.date, "d MMM yyyy")) }
       }
      }
      if (detailTab == "Map") {
@@ -409,6 +425,24 @@ import kotlin.math.roundToInt
   "setup"->AlertDialog(onDismissRequest={form=""},title={Text("Connect Google safely")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Small("Google requires an Android OAuth client for package app.journeys and this APK's signing certificate. Enable the Gmail and Calendar APIs and add your account as a test user if the consent screen is in testing.");Small("Google registration is not complete for this preview. Manual journeys work normally. Complete the setup guide before trying the connection; no password or token should be entered into Journeys.")}},confirmButton={TextButton(onClick={form="";sync()}){Text("Try Google connection")}},dismissButton={TextButton(onClick={form=""}){Text("Got it")}})
  }
  if(confirm.isNotBlank())AlertDialog(onDismissRequest={confirm=""},title={Text(when(confirm){"trip"->"Delete this journey?";"stop"->"Remove this stop?";"leg"->"Remove this journey leg?";"memory"->"Delete this memory?";"demo"->"Replace with dummy journeys?";"restore"->"Replace travel history?";else->"Clear travel data?"})},text={Text(when(confirm){"stop"->"Journey legs connected to this stop will also be removed.";"restore","demo","clear"->"This replaces your local travel data. Export a backup first if you want to keep it.";else->"This cannot be undone inside the app."})},confirmButton={TextButton(onClick={when(confirm){"trip"->{change(data.copy(trips=data.trips.filterNot{it.id==selected},bookings=data.bookings.map{if(it.tripId==selected)it.copy(tripId=null,review=true)else it}));selected=null};"stop"->trip?.let{save(it.copy(stops=it.stops.filterNot{s->s.id==editId},legs=it.legs.filterNot{l->l.from==editId||l.to==editId}))};"leg"->trip?.let{save(it.copy(legs=it.legs.filterNot{l->l.id==editId}))};"memory"->trip?.let{save(it.copy(memories=it.memories.filterNot{m->m.id==editId}))};"demo"->{change(demo(today).copy(prefs=data.prefs));selected=null};"clear"->{change(Data(prefs=data.prefs));selected=null};"restore"->restore()};confirm=""}){Text("Continue")}},dismissButton={TextButton(onClick={confirm=""}){Text("Cancel")}})
+ viewingPhoto?.let { ref ->
+  androidx.compose.ui.window.Dialog(
+   onDismissRequest = { viewingPhoto = null },
+   properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+   Box(Modifier.fillMaxSize().background(Color.Black)) {
+    me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage(
+     model = photoModel(context, ref),
+     contentDescription = "Journey photo",
+     modifier = Modifier.fillMaxSize(),
+     contentScale = ContentScale.Fit
+    )
+    TextButton(onClick = { viewingPhoto = null }, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)) {
+     Text("Close", color = Color.White)
+    }
+   }
+  }
+ }
  photoSheet?.let{target->ModalBottomSheet(onDismissRequest={photoSheet=null}){Column(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text(if(target=="@profile")"Profile photo"else"Journey photo",fontSize=22.sp,fontWeight=FontWeight.SemiBold);TextButton(onClick={photoSheet=null;photo(target,false)}){Icon(Icons.Outlined.PhotoLibrary,null);Text("Choose from Photos",Modifier.padding(start=12.dp))};TextButton(onClick={photoSheet=null;photo(target,true)}){Icon(Icons.Outlined.PhotoCamera,null);Text("Take Photo",Modifier.padding(start=12.dp))};TextButton(onClick={when{target=="@profile"->prefs(data.prefs.copy(avatar=null));target.startsWith("cover:")->data.trips.find{it.id==target.substringAfter(':')}?.let{save(it.copy(cover=null))};target.startsWith("memory:")->{val parts=target.split(':');data.trips.find{it.id==parts[1]}?.let{save(it.copy(memories=it.memories.map{m->if(m.id==parts[2])m.copy(photo=null)else m}))}}};photoSheet=null}){Text("Remove photo")};Spacer(Modifier.height(15.dp))}}}
  insightDetail?.let { detail -> InsightDetailSheet(detail, { insightDetail = null }, { insightDetail = it }) { insightDetail = null; open(it) } }
  journalMap?.let { point ->

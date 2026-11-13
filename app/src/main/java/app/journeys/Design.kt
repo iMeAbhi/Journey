@@ -32,7 +32,19 @@ val LocalStyle=staticCompositionLocalOf{"Solid"}
  SideEffect{(ctx as? MainActivity)?.window?.let{WindowCompat.getInsetsController(it,it.decorView).apply{isAppearanceLightStatusBars=!dark;isAppearanceLightNavigationBars=!dark}}}
  MaterialTheme(colorScheme=colors,shapes=Shapes(extraSmall=RoundedCornerShape(12.dp),small=RoundedCornerShape(16.dp),medium=RoundedCornerShape(20.dp),large=RoundedCornerShape(24.dp),extraLarge=RoundedCornerShape(28.dp))){CompositionLocalProvider(LocalContentColor provides colors.onBackground,LocalStyle provides p.theme,content=content)}
 }
-@Composable fun Picture(ref:String?,modifier:Modifier=Modifier,description:String?=null){val c=LocalContext.current;val image=remember(ref){Photos.read(c,ref)};if(image!=null)Image(image.asImageBitmap(),description,modifier,contentScale=ContentScale.Crop)}
+@Composable
+fun Picture(ref: String?, modifier: Modifier = Modifier, description: String? = null) {
+    val context = LocalContext.current
+    val model = remember(context, ref) { photoModel(context, ref) }
+    if (model != null) coil3.compose.AsyncImage(model, description, modifier, contentScale = ContentScale.Crop)
+}
+
+internal fun photoModel(context: android.content.Context, ref: String?): Any? = when {
+    ref == null || !Photos.safe(ref) -> null
+    ref in Photos.assets -> "file:///android_asset/${ref.substringAfter(':')}"
+    else -> Photos.file(context, ref)
+}
+
 @Composable fun Background(){Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){if(LocalStyle.current=="Glass"){Picture("asset:coast.jpg",Modifier.fillMaxSize().blur(35.dp));Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha=if(MaterialTheme.colorScheme.background.luminance()<.5f).85f else .72f)))}}}
 @Composable fun Panel(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){val style=LocalStyle.current;val dark=MaterialTheme.colorScheme.background.luminance()<.5f;val fill=when(style){"Glass"->if(dark)Color.White.copy(alpha=.06f)else Color.White.copy(alpha=.43f);"Material You"->MaterialTheme.colorScheme.secondaryContainer;else->MaterialTheme.colorScheme.surface};Column(modifier.clip(RoundedCornerShape(20.dp)).background(fill).then(if(style=="Glass")Modifier.border(.5.dp,Color.White.copy(alpha=.25f),RoundedCornerShape(20.dp))else Modifier),content=content)}
 fun modeIcon(mode:Mode):ImageVector=when(mode){Mode.FLIGHT->Icons.Outlined.Flight;Mode.TRAIN->Icons.Outlined.Train;Mode.ROAD->Icons.Outlined.DirectionsCar;Mode.BUS->Icons.Outlined.DirectionsBus;Mode.BIKE->Icons.Outlined.PedalBike;Mode.WALK->Icons.Outlined.DirectionsWalk;Mode.BOAT->Icons.Outlined.DirectionsBoat;else->Icons.Outlined.Route}
