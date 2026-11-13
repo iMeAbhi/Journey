@@ -2,6 +2,7 @@ package app.journeys
 
 
 import android.net.Uri
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -114,7 +115,7 @@ fun LeavePlannerContent(settings: LeaveSettings, today: LocalDate, fallbackHome:
             } },
             confirmButton = { TextButton(onClick = { chooseLeave = false }) { Text("Cancel") } },
         )
-        Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp)) {
+        Card(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp).animateContentSize()) {
             Box(Modifier.fillMaxWidth().height(150.dp)) {
                 Picture("asset:coast.jpg", Modifier.fillMaxSize())
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small,

@@ -49,6 +49,7 @@ import kotlin.math.roundToInt
  var journalPin by remember{mutableStateOf<Triple<Trip,Memory,JournalPoint>?>(null)}
  var homeOnly by rememberSaveable { mutableStateOf(false) }
  var cityMenu by remember { mutableStateOf(false) }
+ var selectedHome by rememberSaveable { mutableStateOf<String?>(null) }
  var journalCity by rememberSaveable{mutableStateOf("All cities")}
  var insightScope by rememberSaveable{mutableStateOf("All time")}
  var page by rememberSaveable{mutableStateOf("Home")};var selected by rememberSaveable{mutableStateOf<String?>(null)};var tripTab by rememberSaveable{mutableStateOf("Past")};var search by rememberSaveable{mutableStateOf("")};var year by rememberSaveable{mutableIntStateOf(today.year)}
@@ -56,7 +57,7 @@ import kotlin.math.roundToInt
 
  var name by remember(data.prefs.name){mutableStateOf(data.prefs.name)};var task by remember(selected){mutableStateOf("")};var menu by remember{mutableStateOf(false)}
  val trip=data.trips.find{it.id==selected};val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current;val snack=remember{SnackbarHostState()};val list=remember(page,selected,tripTab,detailTab){LazyListState()}
- val homeStatus = (page == "Home" || page == "Planner") && trip == null
+ val homeStatus = (page == "Home" || page == "Planner" || page == "Home history") && trip == null
  val lightStatus = MaterialTheme.colorScheme.background.luminance() >= .5f
  SideEffect {
   (context as? MainActivity)?.window?.let { window ->
@@ -88,7 +89,7 @@ import kotlin.math.roundToInt
  fun save(t:Trip){change(data.copy(trips=if(data.trips.any{it.id==t.id})data.trips.map{if(it.id==t.id)t else it}else data.trips+t))}
  fun prefs(p:Prefs){focus.clearFocus();keyboard?.hide();change(data.copy(prefs=p))}
  fun choosePhoto(target:String){focus.clearFocus();keyboard?.hide();photoSheet=target}
- BackHandler(selected!=null||page!="Home"||coverageOpen){if(selected!=null)selected=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings"){navigate(bookingOrigin);search=bookingOriginSearch} else navigate("Home")}
+ BackHandler(selected!=null||page!="Home"||coverageOpen){if(selected!=null)selected=null else if(page=="Home history" && selectedHome!=null)selectedHome=null else if(coverageOpen)coverageOpen=false else if(page=="Bookings"){navigate(bookingOrigin);search=bookingOriginSearch} else navigate("Home")}
  Box(Modifier.fillMaxSize()){
 
   val highContrast = android.provider.Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) != 0
@@ -100,7 +101,7 @@ import kotlin.math.roundToInt
    (page == "Home" && search.isBlank() || page == "Explore" && exploreView == "List")
   Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
    snackbarHost = { SnackbarHost(snack) }, bottomBar = {
-    if (trip == null && page != "Bookings") {
+    if (trip == null && page != "Bookings" && page != "Home history") {
      val tabs = listOf("Home" to Icons.Outlined.Home, "Explore" to Icons.Outlined.Explore,
       "Journal" to Icons.Outlined.MenuBook, "Insights" to Icons.Outlined.BarChart)
      val navHaze = haze.takeUnless { page == "Explore" && exploreView == "Map" }
@@ -335,7 +336,7 @@ import kotlin.math.roundToInt
        val nights = remember(data, today) { Travel.insightNights(data, null, today) }
        AppleHomeShortcuts(listOf(
         HomeTile("Plan time off", Icons.Outlined.DateRange, "${(data.prefs.leaveSettings ?: LeaveSettings()).annualTimeOff(today.year).total} days off") { navigate("Planner") },
-        HomeTile("Home history", Icons.Outlined.Home) { form = "homes" },
+        HomeTile("Home history", Icons.Outlined.Home) { selectedHome = null; navigate("Home history") },
         HomeTile("India coverage", Icons.Outlined.Map, progress = regions.size / 36f) { coverageOpen = true },
         HomeTile("Cities covered", Icons.Outlined.LocationCity, "%,d".format(places.size)) { insightDetail = insightBreakdown("cities", completed) },
         HomeTile("Countries", Icons.Outlined.Public, "%,d".format(places.map { it.country }.distinct().size)) { insightDetail = insightBreakdown("countries", completed) },
@@ -442,6 +443,16 @@ import kotlin.math.roundToInt
       }
       if(trips.isEmpty())item{Small("Mark a journey Past after you travel. Planned bookings do not count as completed travel.")}
      }
+     "Home history" -> item {
+      HomeHistoryScreen(data.prefs.homeBases.orEmpty(), data.trips, today, selectedHome,
+       select = { selectedHome = it }, back = { if (selectedHome != null) selectedHome = null else navigate("Home") },
+       add = { form = "add-home" }, edit = { form = "edit-home" },
+       journal = { city ->
+        navigate("Journal")
+        journalCity = data.trips.flatMap { it.memories }.firstOrNull { it.city.equals(city,true) }?.city ?: "All cities"
+        homeOnly = data.trips.any { t -> Travel.homeLog(t) && t.memories.any { it.city == journalCity } }
+       })
+     }
      "Planner" -> {
 
       item {
@@ -491,7 +502,15 @@ import kotlin.math.roundToInt
     }
    }
   }
-  "homes"->HomeHistoryForm(data.prefs.homeBases.orEmpty(),today,{form=""}){homes->prefs(data.prefs.copy(homeBases=homes));form=""}
+  "add-home","edit-home" -> {
+   val homes = data.prefs.homeBases.orEmpty()
+   val existing = homes.firstOrNull { it.from == selectedHome }.takeIf { form == "edit-home" }
+   HomeEntryForm(existing, homes, today, { form = "" }) { updated ->
+    prefs(data.prefs.copy(homeBases = updated))
+    selectedHome = null
+    form = ""
+   }
+  }
   "ticket"->if(trip!=null)TicketForm(trip,{form=""}){b->change(data.copy(bookings=data.bookings+b));form=""}
   "trip"->TripForm(trip,today,{form=""}){save(it);form="";selected=it.id}
   "stop"->if(trip!=null)StopForm(trip.stops.find{it.id==editId},{form=""}){stop->if(trip.stops.any{it.id!=stop.id&&Travel.placeKey(it.place)==Travel.placeKey(stop.place)}){form="duplicate-stop"}else{save(trip.copy(stops=if(trip.stops.any{it.id==stop.id})trip.stops.map{if(it.id==stop.id)stop else it}else trip.stops+stop));form=""}}
