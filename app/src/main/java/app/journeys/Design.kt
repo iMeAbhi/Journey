@@ -191,3 +191,11 @@ fun MonthChart(values: List<Int>, onMonth: (Int) -> Unit = {}) {
 }
 @Composable fun ModeChart(counts:Map<Mode,Int>){val entries=counts.entries.sortedByDescending{it.value};val total=counts.values.sum();if(total==0){Small("Add transport legs to see how you travel.");return};val percentages=Travel.percentages(entries.map{it.value});Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)){Box(Modifier.size(122.dp),contentAlignment=Alignment.Center){Canvas(Modifier.fillMaxSize()){var angle=-90f;entries.forEach{(mode,count)->val sweep=count*360f/total;drawArc(modeColor(mode),angle,sweep,false,style=androidx.compose.ui.graphics.drawscope.Stroke(21.dp.toPx()),topLeft=androidx.compose.ui.geometry.Offset(12.dp.toPx(),12.dp.toPx()),size=androidx.compose.ui.geometry.Size(size.width-24.dp.toPx(),size.height-24.dp.toPx()));angle+=sweep}};Column(horizontalAlignment=Alignment.CenterHorizontally){Text("${entries.size}",fontSize=23.sp,fontWeight=FontWeight.Medium);Small("modes")}};Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){entries.forEachIndexed{i,(mode,_)->Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(8.dp).background(modeColor(mode),CircleShape));Text(mode.label,fontSize=12.sp,modifier=Modifier.weight(1f).padding(start=7.dp));Small("${percentages[i]}%")}}}}}
 @Composable fun Empty(title:String,body:String,action:String?=null,click:()->Unit={}){Column(Modifier.fillMaxWidth().padding(vertical=22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Outlined.Explore,null,Modifier.size(30.dp),tint=MaterialTheme.colorScheme.primary);Text(title,fontSize=20.sp,fontWeight=FontWeight.SemiBold);Small(body);if(action!=null)Button(onClick=click){Text(action)}}}
+
+@Composable
+internal fun ExploreTransport(modes: List<Mode>, tint: Color) {
+    val distinct = modes.distinct()
+    if (distinct.isNotEmpty()) Row(Modifier.padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        distinct.forEach { mode -> Icon(modeIcon(mode), mode.label, Modifier.size(19.dp), tint = tint) }
+    }
+}

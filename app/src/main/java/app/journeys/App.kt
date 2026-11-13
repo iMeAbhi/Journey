@@ -586,6 +586,7 @@ import kotlin.math.roundToInt
         featured?.let { journey ->
          Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().quietClick { open(journey) }.padding(20.dp)) {
           Text(journey.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
+          ExploreTransport(journey.legs.map { it.mode }, Color.White)
           if (journey.start.isNotBlank()) Text(
            listOf(journey.start, journey.end).filter { it.isNotBlank() }.distinct().joinToString(" – ") { pretty(it, "d MMM yyyy") },
            color = Color.White, fontSize = 16.sp)

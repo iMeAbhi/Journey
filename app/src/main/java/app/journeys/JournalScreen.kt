@@ -91,7 +91,7 @@ internal fun LazyListScope.journalScreen(
         }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Journal", Modifier.weight(1f), fontFamily = FontFamily.Serif, fontSize = 28.sp)
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { selectHomes(!homes); changeSearch("") }) {
                     Text(if (homes) "Travel journal" else "Home journals")
                 }
@@ -138,13 +138,36 @@ internal fun LazyListScope.journalScreen(
                 }
             }
         }
-    } else items(if (city == "All cities" && !homes && query.isBlank()) filtered.filter { it.photo != null }.let { photos -> photos + filtered.filter { it.photo == null } } else filtered, key = { it.key }) { entry ->
+    } else if (city == "All cities") {
+        items(filtered.groupBy { it.city }.entries.toList(), key = { "journal-city:${it.key}" }) { (name, entries) ->
+            Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).quietClick {
+                selectVisitMode(false)
+                selectCity(name)
+                changeSearch("")
+            }) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f), fontFamily = FontFamily.Serif, fontSize = 23.sp)
+                        Icon(Icons.Outlined.ChevronRight, "Open city journal")
+                    }
+                    entries.firstNotNullOfOrNull { it.photo }?.let {
+                        Picture(it, Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(13.dp)))
+                    }
+                    entries.distinctBy { it.title.lowercase() }.take(3).forEach { entry ->
+                        Text(entry.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Small("Last recorded ${pretty(entries.first().date, "d MMM yyyy")}")
+                }
+            }
+        }
+    } else items(filtered, key = { it.key }) { entry ->
         Row(Modifier.fillMaxWidth().quietClick { entry.point?.let(openPoint) ?: openTrip(entry.trip) },
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.padding(top = 8.dp).size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(entry.title, fontFamily = FontFamily.Serif, fontSize = 20.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Small("${entry.city} · ${pretty(entry.date, "d MMM yyyy")}")
+                Text(entry.title, fontFamily = FontFamily.Serif, fontSize = 20.sp, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Small(pretty(entry.date, "d MMM yyyy"))
                 entry.photo?.let { Picture(it, Modifier.fillMaxWidth().padding(top = 4.dp).height(166.dp).clip(RoundedCornerShape(14.dp))) }
             }
         }
