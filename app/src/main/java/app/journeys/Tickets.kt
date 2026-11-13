@@ -1,5 +1,7 @@
 package app.journeys
 
+import androidx.compose.foundation.background
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -124,7 +126,7 @@ internal fun souvenirTickets(trip: Trip, bookings: List<Booking>): List<Souvenir
             else -> "Road trip"
         }
         SouvenirTicket(mode, from, to, template, booking?.start?.takeIf { it.isNotBlank() } ?: note?.date
-            ?: trip.start.takeIf { it == trip.end && it.isNotBlank() })
+            )
     }
 
     val documentedTickets = bookings.filter {
@@ -166,7 +168,7 @@ internal fun SouvenirCard(ticket: SouvenirTicket, trip: Trip) {
         "Bus" -> Icons.Outlined.DirectionsBus
         else -> Icons.Outlined.DirectionsCar
     }
-    val date = ticket.date?.let { pretty(it, "d MMM yyyy") } ?: journalDates(trip.start, trip.end)
+    val date = ticket.date?.let { pretty(it, "d MMM yyyy") } ?: "Date not recorded"
     val paper = when (ticket.mode) {
         "Train" -> MaterialTheme.colorScheme.secondaryContainer
         "Bus" -> MaterialTheme.colorScheme.tertiaryContainer
@@ -180,6 +182,9 @@ internal fun SouvenirCard(ticket: SouvenirTicket, trip: Trip) {
         shape = RoundedCornerShape(18.dp),
         color = paper
     ) {
+        Box {
+            Picture(if (ticket.mode == "Train") "asset:hills.jpg" else if (ticket.mode == "Flight") "asset:coast.jpg" else "asset:jaipur.jpg", Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(paper, paper.copy(alpha = .88f), paper.copy(alpha = .55f)))))
         Column {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp),
@@ -261,5 +266,6 @@ internal fun SouvenirCard(ticket: SouvenirTicket, trip: Trip) {
                 }
             }
         }
+    }
     }
 }

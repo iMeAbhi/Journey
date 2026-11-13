@@ -251,7 +251,18 @@ import kotlin.math.roundToInt
      item { Box(Modifier.padding(horizontal = 14.dp)) { Section("Tickets", "Add ticket") { form = "ticket" } } }
      val tickets=data.bookings.filter{it.tripId==trip.id&&!it.ignored&&it.type!=BookingType.HOTEL}
      val souvenirs=souvenirTickets(trip,tickets)
-     items(souvenirs.distinct()){ticket->SouvenirCard(ticket,trip)}
+     val generatedOnly = souvenirs.distinct().filterNot { card -> tickets.any { booking ->
+      booking.state != BookingState.CANCELLED && booking.origin.equals(card.origin, true) &&
+       booking.destination.equals(card.destination, true) && booking.start.ifBlank { null } == card.date &&
+       when (booking.type) {
+        BookingType.FLIGHT -> card.mode == "Flight"
+        BookingType.TRAIN -> card.mode == "Train"
+        BookingType.BUS -> card.mode == "Bus"
+        BookingType.TRAVEL -> card.mode == "Car / road"
+        else -> false
+       }
+     } }
+     items(generatedOnly){ticket->Box(Modifier.padding(horizontal = 14.dp)){SouvenirCard(ticket,trip)}}
      val ticketNotes=trip.memories.filter{m->
       (m.sourceId?.startsWith("gmail-")==true||m.sourceId?.startsWith("goa-route-milestone:")==true) &&
        ticketMode(m.note)!=null && tickets.none{it.start==m.date&&it.type.name.equals(ticketMode(m.note),true)}
@@ -293,7 +304,7 @@ import kotlin.math.roundToInt
          }
         }
         if (expanded) Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 12.dp, bottom = 8.dp).drawBehind {
-         val x = 4.dp.toPx()
+         val x = 2.dp.toPx()
          drawLine(timelineColor.copy(alpha = .3f), androidx.compose.ui.geometry.Offset(x, 8.dp.toPx()),
           androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = 1.dp.toPx())
         }) {
@@ -307,7 +318,7 @@ import kotlin.math.roundToInt
          m.points.orEmpty().filterNot { it.label == "Route observation" }.sortedBy { it.time }.forEach { point ->
           Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).quietClick { journalMap = point },
            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-           Box(Modifier.size(8.dp).border(1.dp, timelineColor, CircleShape))
+           Box(Modifier.padding(start = 8.dp).size(8.dp).border(1.dp, timelineColor, CircleShape))
            val time = runCatching { java.time.OffsetDateTime.parse(point.time).format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")) }.getOrNull()
            Text(listOfNotNull(time, journalPlaceName(point, m.city)).joinToString(" · "), Modifier.weight(1f), fontSize = 14.sp)
            point.venuePhoto?.let { Picture(it, Modifier.size(86.dp, 48.dp).clip(RoundedCornerShape(9.dp))) }
