@@ -26,6 +26,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.font.FontWeight
@@ -241,7 +243,16 @@ import kotlin.math.roundToInt
      if(trip.companions.isNotBlank())item{Small("Travelling with ${trip.companions}")}
      if(trip.budget.isNotBlank())item{Small("Planned budget · ${trip.currency} ${trip.budget}")}
      if (detailTab == "Tickets") {
-     item{Section("Tickets","Add ticket"){form="ticket"}}
+     item {
+      Panel(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+       Column(Modifier.padding(18.dp)) {
+        Text("Travel keepsake", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(trip.title, style = MaterialTheme.typography.headlineMedium)
+        Small(journalDates(trip.start, trip.end))
+        TextButton(onClick = { form = "ticket" }) { Text("Add ticket") }
+       }
+      }
+     }
      val tickets=data.bookings.filter{it.tripId==trip.id&&!it.ignored&&it.type!=BookingType.HOTEL}
      val souvenirs=souvenirTickets(trip,tickets)
      items(souvenirs){ticket->SouvenirCard(ticket,trip)}
@@ -262,10 +273,19 @@ import kotlin.math.roundToInt
      if (detailTab == "Timeline") {
      item{Section("Trip timeline","Add memory"){editId=null;form="memory"}}
      if(days.isEmpty())item{Small("Add a dated memory to start your trip timeline.")}
-     days.forEach{(date,memories)->
-      item(key="trip-day:$date"){
+     if (days.isNotEmpty()) item(key = "trip-timeline") {
+      Panel(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+       days.entries.forEachIndexed { index, (date, memories) ->
+        key(date) {
+         if (index > 0) HorizontalDivider(Modifier.padding(start = 31.dp, end = 12.dp))
        val expanded = expandedTripDay == date
-       Panel(Modifier.fillMaxWidth()) {
+       val timelineColor = MaterialTheme.colorScheme.primary
+       Column(Modifier.fillMaxWidth().drawBehind {
+        val x = 16.5.dp.toPx()
+        val dot = 23.dp.toPx()
+        drawLine(timelineColor.copy(alpha = .42f), androidx.compose.ui.geometry.Offset(x, if(index == 0) dot else 0f),
+         androidx.compose.ui.geometry.Offset(x, if(index == days.size - 1) dot else size.height), strokeWidth = 1.dp.toPx())
+       }) {
         Column(Modifier.fillMaxWidth().quietClick { expandedTripDay = if (expanded) null else date }.padding(12.dp)) {
          Row(verticalAlignment=Alignment.CenterVertically) {
           Box(Modifier.size(9.dp).background(MaterialTheme.colorScheme.primary,CircleShape))
@@ -292,7 +312,15 @@ import kotlin.math.roundToInt
         Column(Modifier.padding(vertical = 8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
          m.city?.let{Small(it)}
          journalNote(m).takeIf{it.isNotBlank()}?.let{Text(it,fontSize=15.sp)}
-         JournalPlaces(m) { journalMap = it }
+         m.points.orEmpty().filterNot { it.label == "Route observation" }.sortedBy { it.time }.forEach { point ->
+          Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).quietClick { journalMap = point },
+           verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+           Box(Modifier.size(8.dp).border(1.dp, timelineColor, CircleShape))
+           val time = runCatching { java.time.OffsetDateTime.parse(point.time).format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")) }.getOrNull()
+           Text(listOfNotNull(time, journalPlaceName(point, m.city)).joinToString(" · "), Modifier.weight(1f), fontSize = 14.sp)
+           point.venuePhoto?.let { Picture(it, Modifier.size(86.dp, 48.dp).clip(RoundedCornerShape(9.dp))) }
+          }
+         }
          if(m.photo!=null)Picture(m.photo,Modifier.fillMaxWidth().height(100.dp).quietClick{choosePhoto("memory:${trip.id}:${m.id}")})
          if(m.sourceId?.startsWith("gmail-timeline:")==true)Small("Visit time unavailable")
          Box(Modifier.align(Alignment.End)) {
@@ -310,6 +338,8 @@ import kotlin.math.roundToInt
         }
        }
       }
+     }
+     }
      }
      if(trip.notes.isNotBlank() || !trip.coverCredit.isNullOrBlank()) item {
       var details by rememberSaveable(trip.id) { mutableStateOf(false) }
@@ -330,18 +360,50 @@ import kotlin.math.roundToInt
      }
      }
      if (detailTab == "Photos") {
-      item { Section("Photos", "Change cover") { choosePhoto("cover:${trip.id}") } }
-      val photos = trip.memories.filter { it.photo != null }
-      if (photos.isEmpty() && trip.cover == null) item { Small("Add a photo to a memory to see it here.") }
-      if (trip.cover != null) item { Picture(trip.cover, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).quietClick { viewingPhoto = trip.cover }) }
-      items(photos, key = { it.id }) { memory ->
-       Column { Picture(memory.photo, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).quietClick { viewingPhoto = memory.photo }); Small(pretty(memory.date, "d MMM yyyy")) }
+      val photos = (listOfNotNull(trip.cover) + trip.memories.flatMap { m ->
+       listOfNotNull(m.photo) + m.points.orEmpty().mapNotNull { it.venuePhoto }
+      }).distinct()
+      fun addPhotos() {
+       val memory = trip.memories.firstOrNull { it.photo == null }
+       if (memory == null) { editId = null; form = "memory" }
+       else choosePhoto("memory:${trip.id}:${memory.id}")
       }
+      if (photos.isEmpty()) item { Box(Modifier.padding(16.dp)) { Small("Photos from your trip will appear here.") } }
+      photos.firstOrNull()?.let { ref ->
+       item { Picture(ref, Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(220.dp)
+        .clip(RoundedCornerShape(18.dp)).quietClick { viewingPhoto = ref }) }
+      }
+      items(photos.drop(1).chunked(2)) { row ->
+       Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        row.forEach { ref -> Picture(ref, Modifier.weight(1f).height(135.dp).clip(RoundedCornerShape(14.dp))
+         .quietClick { viewingPhoto = ref }) }
+        if (row.size == 1) Spacer(Modifier.weight(1f))
+       }
+      }
+      item { FilledTonalButton(onClick = { addPhotos() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+       Icon(Icons.Outlined.AddAPhoto, null); Spacer(Modifier.width(8.dp)); Text("Add photos")
+      } }
      }
      if (detailTab == "Map") {
      item{Section("Your route","Add stop"){editId=null;form="stop"}}
      if(trip.stops.isEmpty())item{Small("Add cities or custom places. Transit stops won't count as visits.")}
-     if(trip.stops.isNotEmpty())item{TravelMap(listOf(trip),Modifier.heightIn(max=260.dp),onJournal={t,m,p->journalPin=Triple(t,m,p)}){placeSheet=it};Small("Route lines connect stops; they are not road or rail navigation.")}
+          if (trip.stops.isNotEmpty()) item {
+      var mapStop by rememberSaveable(trip.id) { mutableStateOf<String?>(null) }
+      val stop = trip.stops.firstOrNull { it.id == mapStop } ?: trip.stops.firstOrNull { !it.transit } ?: trip.stops.first()
+      Box(Modifier.fillMaxWidth().height(470.dp)) {
+       TravelMap(listOf(trip), Modifier.fillMaxSize(), expanded = true, onJournal = { t,m,p -> journalPin=Triple(t,m,p) }) { place ->
+        mapStop = trip.stops.firstOrNull { Travel.placeKey(it.place) == Travel.placeKey(place) }?.id
+       }
+       Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 52.dp),
+        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .93f)) {
+        Box(Modifier.padding(horizontal = 10.dp)) {
+         JourneyListRow(stop.place.name, listOf(stop.place.region, stop.place.country).filter { it.isNotBlank() }.joinToString(" · "),
+          trip.memories.firstNotNullOfOrNull { m -> m.photo?.takeIf { m.city.equals(stop.place.name, true) } },
+          Icons.Outlined.Place) { placeSheet = stop.place }
+        }
+       }
+      }
+     }
      itemsIndexed(trip.stops,key={_,s->s.id}){i,s->Column{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("${i+1}",fontSize=12.sp,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(end=12.dp));Column(Modifier.weight(1f)){Text(s.place.name,fontSize=14.sp,fontWeight=FontWeight.SemiBold);Small(listOf(s.place.region,s.place.country,if(s.transit)"Transit only"else"").filter{it.isNotBlank()}.joinToString(" · "))};IconButton(onClick={editId=s.id;form="stop"}){Icon(Icons.Outlined.Edit,"Edit stop",Modifier.size(18.dp))};IconButton(onClick={editId=s.id;confirm="stop"}){Icon(Icons.Outlined.Close,"Remove stop",Modifier.size(18.dp))}};if(s.note.isNotBlank())Small(s.note);Divider()}}
      item{Section("Getting there","Add leg"){editId=null;form="leg"}}
      if(trip.stops.size<2)item{Small("Add at least two stops to record flight, train, road or other journeys.")}
